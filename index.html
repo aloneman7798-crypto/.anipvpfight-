@@ -382,6 +382,13 @@ let currentAction=null;
 let punchAction=null;
 let kickAction=null;
 let isAttacking=false;
+let animationReady={idle:false,walk:false,punch:false,kick:false};
+function refreshAnimationStatus(){
+ const ready=Object.values(animationReady).filter(Boolean).length;
+ document.getElementById("animationStatus").textContent=ready===4
+  ?"ANIMATION: ALL READY"
+  :"ANIMATION: "+ready+"/4 READY";
+}
 
 const MODEL_ROTATION=0;
 
@@ -479,28 +486,35 @@ function loadAnimations(){
 
    mixer.addEventListener("finished",event=>{
     if(event.action===punchAction||event.action===kickAction){
+     event.action.fadeOut(.12);
      isAttacking=false;
-     currentAction=null;
+     if(currentAction===event.action)currentAction=null;
     }
    });
+   animationReady.idle=!!(idleGLTF.animations&&idleGLTF.animations.length);
+   refreshAnimationStatus();
 
    loader.load("./gojo-satoru-punch-2.glb",gltf=>{
     if(gltf.animations&&gltf.animations.length){
      punchAction=mixer.clipAction(gltf.animations[0]);
      punchAction.setLoop(THREE.LoopOnce,1);
      punchAction.clampWhenFinished=true;
+     animationReady.punch=true;
+     refreshAnimationStatus();
      console.log("PUNCH ANIMATION LOADED",gltf.animations[0].name);
-    }
-   },undefined,error=>console.error("Punch animation load error:",error));
+    }else{console.warn("Punch GLB contains no animation clips");}
+   },undefined,error=>{console.error("Punch animation load error:",error);refreshAnimationStatus();});
 
    loader.load("./gojo-satoru-roundhouse-kick.glb",gltf=>{
     if(gltf.animations&&gltf.animations.length){
      kickAction=mixer.clipAction(gltf.animations[0]);
      kickAction.setLoop(THREE.LoopOnce,1);
      kickAction.clampWhenFinished=true;
+     animationReady.kick=true;
+     refreshAnimationStatus();
      console.log("KICK ANIMATION LOADED",gltf.animations[0].name);
-    }
-   },undefined,error=>console.error("Kick animation load error:",error));
+    }else{console.warn("Kick GLB contains no animation clips");}
+   },undefined,error=>{console.error("Kick animation load error:",error);refreshAnimationStatus();});
 
    const idleClip=
     idleGLTF.animations.find(a=>
@@ -513,6 +527,8 @@ function loadAnimations(){
     idleAction.setLoop(THREE.LoopRepeat,Infinity);
     idleAction.play();
     currentAction=idleAction;
+    animationReady.idle=true;
+    refreshAnimationStatus();
    }
 
    document.getElementById("loading").textContent=
@@ -532,16 +548,15 @@ function loadAnimations(){
 
       walkAction=mixer.clipAction(walkClip);
       walkAction.setLoop(THREE.LoopRepeat,Infinity);
-
-      document.getElementById("animationStatus").textContent=
-       "ANIMATION: IDLE / WALK / PUNCH / KICK";
+      animationReady.walk=true;
+      refreshAnimationStatus();
 
       console.log("WALK ANIMATION LOADED",walkClip.name);
 
      }else{
 
-      document.getElementById("animationStatus").textContent=
-       "ANIMATION: WALK NOT FOUND";
+      animationReady.walk=false;
+      refreshAnimationStatus();
      }
 
      modelReady=true;
@@ -557,9 +572,7 @@ function loadAnimations(){
 
      modelReady=true;
      document.getElementById("loading").style.display="none";
-
-     document.getElementById("animationStatus").textContent=
-      "ANIMATION: IDLE ONLY";
+     refreshAnimationStatus();
     }
    );
   },
