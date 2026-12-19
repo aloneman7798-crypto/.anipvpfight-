@@ -117,9 +117,20 @@ button{
 #actions{
  display:flex;
  flex-direction:column;
- gap:12px;
+ gap:8px;
  align-items:center;
 }
+
+#dash,#burst{
+ width:82px;
+ height:40px;
+ padding:0 8px;
+ font-size:12px;
+ background:#25113ddd;
+ border:1px solid #b66cff;
+}
+
+#burst{border-color:#e0baff;box-shadow:0 0 14px #9c00ff;}
 
 #purple{
  width:105px;
@@ -220,6 +231,8 @@ button{
 
  <div id="actions">
   <button id="aim">AIM</button>
+  <button id="dash">DASH</button>
+  <button id="burst">ENERGY BURST</button>
   <button id="purple">HOLLOW<br>PURPLE</button>
  </div>
 </div>
@@ -553,6 +566,10 @@ const projectiles=[];
 let shake=0;
 let charging=false;
 let cooldown=0;
+let dashCooldown=0;
+let dashTime=0;
+let dashDirection=new THREE.Vector3();
+let burstCooldown=0;
 
 function addEffect(mesh,life,kind,extra={}){
 
@@ -850,6 +867,31 @@ function chargePurple(){
  },50);
 }
 
+/* FANTASY MOVEMENT ABILITIES */
+
+function triggerDash(){
+ if(!running||dashCooldown>0)return;
+ dashCooldown=1.1;
+ dashTime=.18;
+ dashDirection.set(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)).normalize();
+ const trail=new THREE.Mesh(
+  new THREE.TorusGeometry(.65,.045,8,32),
+  new THREE.MeshBasicMaterial({color:0xb98aff,transparent:true,opacity:.8})
+ );
+ trail.rotation.x=Math.PI/2;
+ trail.position.set(player.position.x,.12,player.position.z);
+ addEffect(trail,.45,"ring");
+}
+
+function energyBurst(){
+ if(!running||burstCooldown>0)return;
+ burstCooldown=.9;
+ const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ const point=player.position.clone().addScaledVector(direction,2.7);
+ point.y=.2;
+ explosion(point);
+}
+
 /* INPUT */
 
 const keys={};
@@ -861,6 +903,12 @@ window.addEventListener("keydown",e=>{
 
  if(e.code==="Space"&&!e.repeat){
   chargePurple();
+ }
+ if((e.code==="ShiftLeft"||e.code==="ShiftRight")&&!e.repeat){
+  triggerDash();
+ }
+ if(e.key.toLowerCase()==="j"&&!e.repeat){
+  energyBurst();
  }
 });
 
@@ -884,6 +932,16 @@ document.querySelectorAll(".ctrl").forEach(btn=>{
    pressed[k]=false;
   });
  });
+});
+
+document.getElementById("dash").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ triggerDash();
+});
+
+document.getElementById("burst").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ energyBurst();
 });
 
 document.getElementById("purple").addEventListener("pointerdown",e=>{
@@ -993,6 +1051,8 @@ function update(dt){
  if(!running)return;
 
  cooldown=Math.max(0,cooldown-dt);
+ dashCooldown=Math.max(0,dashCooldown-dt);
+ burstCooldown=Math.max(0,burstCooldown-dt);
 
  /* MOVEMENT */
 
@@ -1029,6 +1089,12 @@ function update(dt){
   if(modelReady&&idleAction){
    switchAnimation(idleAction);
   }
+ }
+
+ if(dashTime>0){
+  const step=Math.min(dt,dashTime);
+  player.position.addScaledVector(dashDirection,22*step);
+  dashTime-=step;
  }
 
  player.position.x=THREE.MathUtils.clamp(
