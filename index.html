@@ -7,77 +7,188 @@
 
 <style>
 *{box-sizing:border-box}
+
 body{
- margin:0;overflow:hidden;background:#05030b;
- font-family:Arial,sans-serif;touch-action:none
+ margin:0;
+ overflow:hidden;
+ background:#05030b;
+ font-family:Arial,sans-serif;
+ touch-action:none;
 }
+
 canvas{display:block}
+
 #menu{
- position:fixed;inset:0;z-index:10;
- display:flex;align-items:center;justify-content:center;
- flex-direction:column;color:white;
+ position:fixed;
+ inset:0;
+ z-index:10;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+ color:white;
  background:radial-gradient(circle,#24103d,#05030b 70%);
 }
+
 #menu h1{
  font-size:clamp(35px,10vw,75px);
- letter-spacing:5px;color:#d9a1ff;
+ letter-spacing:5px;
+ color:#d9a1ff;
  text-shadow:0 0 25px #a000ff,0 0 55px #7300ff;
- text-align:center
+ text-align:center;
 }
-#menu p{color:#c8b7df;letter-spacing:3px}
+
+#menu p{
+ color:#c8b7df;
+ letter-spacing:3px;
+}
+
 button{
- border:1px solid #d5a1ff;background:#240b3b;
- color:white;padding:13px 22px;border-radius:12px;
- font-size:16px;font-weight:bold;
+ border:1px solid #d5a1ff;
+ background:#240b3b;
+ color:white;
+ padding:13px 22px;
+ border-radius:12px;
+ font-size:16px;
+ font-weight:bold;
  box-shadow:0 0 15px #8c26e8;
 }
-#start{margin-top:30px;padding:17px 45px;font-size:20px}
+
+#start{
+ margin-top:30px;
+ padding:17px 45px;
+ font-size:20px;
+}
+
 #hud{
- position:fixed;top:15px;left:15px;color:white;
- z-index:3;font-size:13px;text-shadow:0 0 8px #a000ff;
- pointer-events:none
+ position:fixed;
+ top:15px;
+ left:15px;
+ color:white;
+ z-index:3;
+ font-size:13px;
+ text-shadow:0 0 8px #a000ff;
+ pointer-events:none;
 }
+
+#fullscreen{
+ position:fixed;
+ top:15px;
+ right:15px;
+ z-index:8;
+ padding:11px 14px;
+ font-size:12px;
+ background:#25113ddd;
+ border:1px solid #b66cff;
+ color:white;
+ border-radius:10px;
+ box-shadow:0 0 12px #8c26e8;
+}
+
 #controls{
- position:fixed;bottom:18px;left:0;right:0;
- display:flex;justify-content:space-between;
- align-items:end;padding:0 18px;z-index:4;
+ position:fixed;
+ bottom:18px;
+ left:0;
+ right:0;
+ display:flex;
+ justify-content:space-between;
+ align-items:end;
+ padding:0 18px;
+ z-index:4;
 }
+
 #pad{
- display:grid;grid-template-columns:repeat(3,52px);
- grid-template-rows:repeat(3,48px);gap:4px;
+ display:grid;
+ grid-template-columns:repeat(3,52px);
+ grid-template-rows:repeat(3,48px);
+ gap:4px;
 }
+
 .ctrl{
- width:52px;height:48px;padding:0;
- background:#25113dbb;border:1px solid #b66cff;
- font-size:21px;touch-action:none;
+ width:52px;
+ height:48px;
+ padding:0;
+ background:#25113dbb;
+ border:1px solid #b66cff;
+ font-size:21px;
+ touch-action:none;
 }
-#actions{display:flex;flex-direction:column;gap:12px;align-items:center}
+
+#actions{
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+ align-items:center;
+}
+
 #purple{
- width:105px;height:105px;border-radius:50%;
+ width:105px;
+ height:105px;
+ border-radius:50%;
  background:radial-gradient(circle,#a95aff,#340060);
  border:2px solid #e0baff;
  box-shadow:0 0 25px #9c00ff,inset 0 0 20px #e6baff;
  font-size:14px;
 }
-#aim{width:72px;height:48px}
+
+#aim{
+ width:72px;
+ height:48px;
+}
+
 #crosshair{
- position:fixed;left:50%;top:50%;
- width:20px;height:20px;transform:translate(-50%,-50%);
- border:1px solid #fff;border-radius:50%;
- z-index:2;pointer-events:none;opacity:.7
-}
-#loading{
- position:fixed;top:50%;left:50%;
+ position:fixed;
+ left:50%;
+ top:50%;
+ width:20px;
+ height:20px;
  transform:translate(-50%,-50%);
- color:white;font-size:15px;z-index:20;
- text-shadow:0 0 15px purple;
- text-align:center;pointer-events:none;
+ border:1px solid #fff;
+ border-radius:50%;
+ z-index:2;
+ pointer-events:none;
+ opacity:.7;
 }
+
+#loading{
+ position:fixed;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ color:white;
+ font-size:15px;
+ z-index:20;
+ text-shadow:0 0 15px purple;
+ text-align:center;
+ pointer-events:none;
+}
+
 @media(min-width:800px){
  #controls{padding:20px 35px}
 }
+
+@media(max-height:450px){
+ #controls{
+  bottom:8px;
+  padding:0 15px;
+ }
+ #pad{
+  grid-template-columns:repeat(3,44px);
+  grid-template-rows:repeat(3,40px);
+ }
+ .ctrl{
+  width:44px;
+  height:40px;
+ }
+ #purple{
+  width:82px;
+  height:82px;
+ }
+ #actions{gap:7px}
+}
 </style>
 </head>
+
 <body>
 
 <div id="menu">
@@ -94,6 +205,8 @@ button{
  <div id="animationStatus">ANIMATION: LOADING</div>
 </div>
 
+<button id="fullscreen">⛶ FULL SCREEN</button>
+
 <div id="crosshair"></div>
 
 <div id="controls">
@@ -104,6 +217,7 @@ button{
   <button class="ctrl" data-key="right">▶</button>
   <div></div><div></div><div></div>
  </div>
+
  <div id="actions">
   <button id="aim">AIM</button>
   <button id="purple">HOLLOW<br>PURPLE</button>
@@ -129,7 +243,10 @@ scene.background=new THREE.Color(0x090711);
 scene.fog=new THREE.Fog(0x090711,25,100);
 
 const camera=new THREE.PerspectiveCamera(
- 70,innerWidth/innerHeight,.1,200
+ 65,
+ innerWidth/innerHeight,
+ .1,
+ 200
 );
 
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -156,9 +273,11 @@ scene.add(purpleLight);
 const ground=new THREE.Mesh(
  new THREE.PlaneGeometry(200,200),
  new THREE.MeshStandardMaterial({
-  color:0x25212b,roughness:1
+  color:0x25212b,
+  roughness:1
  })
 );
+
 ground.rotation.x=-Math.PI/2;
 ground.receiveShadow=true;
 scene.add(ground);
@@ -188,7 +307,7 @@ let idleAction=null;
 let walkAction=null;
 let currentAction=null;
 
-const MODEL_ROTATION=Math.PI;
+const MODEL_ROTATION=0;
 
 const aura=new THREE.PointLight(0x8b00ff,1.5,5);
 aura.position.y=1.4;
@@ -218,7 +337,6 @@ function loadAnimations(){
 
  const loader=new GLTFLoader();
 
- // Load the visible character and Idle animation.
  loader.load(
   "./gojo-satoru-idle.glb",
 
@@ -231,8 +349,7 @@ function loadAnimations(){
    const center=box.getCenter(new THREE.Vector3());
 
    if(size.y<=0){
-    document.getElementById("loading").textContent=
-     "INVALID MODEL SIZE";
+    document.getElementById("loading").textContent="INVALID MODEL SIZE";
     return;
    }
 
@@ -267,7 +384,6 @@ function loadAnimations(){
    gojoVisual.rotation.y=MODEL_ROTATION;
    gojoVisual.add(gojoModel);
 
-   // Create mixer using the visible Idle model.
    mixer=new THREE.AnimationMixer(gojoModel);
 
    const idleClip=
@@ -276,6 +392,7 @@ function loadAnimations(){
     ) || idleGLTF.animations[0];
 
    if(idleClip){
+
     idleAction=mixer.clipAction(idleClip);
     idleAction.setLoop(THREE.LoopRepeat,Infinity);
     idleAction.play();
@@ -285,8 +402,6 @@ function loadAnimations(){
    document.getElementById("loading").textContent=
     "LOADING WALK ANIMATION...";
 
-   // Load Walk GLB only to obtain its animation clip.
-   // Its 3D model is NOT added to the scene.
    loader.load(
     "./gojo-satoru-walk.glb",
 
@@ -302,14 +417,12 @@ function loadAnimations(){
       walkAction=mixer.clipAction(walkClip);
       walkAction.setLoop(THREE.LoopRepeat,Infinity);
 
-      console.log("WALK ANIMATION LOADED",walkClip.name);
-
       document.getElementById("animationStatus").textContent=
        "ANIMATION: IDLE / WALK";
 
-     }else{
+      console.log("WALK ANIMATION LOADED",walkClip.name);
 
-      console.error("Walk animation clip not found");
+     }else{
 
       document.getElementById("animationStatus").textContent=
        "ANIMATION: WALK NOT FOUND";
@@ -318,7 +431,6 @@ function loadAnimations(){
      modelReady=true;
      document.getElementById("loading").style.display="none";
 
-     console.log("GOJO MODEL AND IDLE LOADED",size);
     },
 
     undefined,
@@ -400,7 +512,8 @@ function createRock(x,z){
  const rock=new THREE.Mesh(
   new THREE.DodecahedronGeometry(.5+Math.random()*.5,0),
   new THREE.MeshStandardMaterial({
-   color:0x68616d,roughness:1
+   color:0x68616d,
+   roughness:1
   })
  );
 
@@ -439,7 +552,6 @@ const projectiles=[];
 
 let shake=0;
 let charging=false;
-let chargeTime=0;
 let cooldown=0;
 
 function addEffect(mesh,life,kind,extra={}){
@@ -447,17 +559,12 @@ function addEffect(mesh,life,kind,extra={}){
  scene.add(mesh);
 
  effects.push({
-  mesh,
-  life,
-  max:life,
-  kind,
-  ...extra
+  mesh,life,max:life,kind,...extra
  });
 }
 
 function explosion(pos){
 
- // Flash
  const flash=new THREE.Mesh(
   new THREE.SphereGeometry(1.3,16,12),
   new THREE.MeshBasicMaterial({
@@ -470,7 +577,6 @@ function explosion(pos){
  flash.position.copy(pos);
  addEffect(flash,.8,"flash");
 
- // Shockwave
  const ring=new THREE.Mesh(
   new THREE.TorusGeometry(1,.08,8,48),
   new THREE.MeshBasicMaterial({
@@ -483,7 +589,6 @@ function explosion(pos){
  ring.position.set(pos.x,.15,pos.z);
  addEffect(ring,1.5,"ring");
 
- // Crater
  const crater=new THREE.Mesh(
   new THREE.CircleGeometry(2.4,32),
   new THREE.MeshBasicMaterial({
@@ -496,7 +601,6 @@ function explosion(pos){
  crater.position.set(pos.x,.04,pos.z);
  addEffect(crater,15,"crater");
 
- // Debris
  for(let i=0;i<24;i++){
 
   const a=Math.random()*Math.PI*2;
@@ -522,7 +626,6 @@ function explosion(pos){
   });
  }
 
- // Dust
  for(let i=0;i<14;i++){
 
   const dust=new THREE.Mesh(
@@ -560,7 +663,6 @@ function explosion(pos){
    t.crown.visible=false;
    t.trunk.visible=false;
 
-   // Falling trunk pieces
    for(let j=0;j<3;j++){
 
     const log=new THREE.Mesh(
@@ -585,7 +687,6 @@ function explosion(pos){
     });
    }
 
-   // Leaves
    for(let j=0;j<9;j++){
 
     const leaf=new THREE.Mesh(
@@ -625,14 +726,11 @@ function explosion(pos){
 
    d.normalize();
 
-   r.velocity.add(
-    new THREE.Vector3(d.x*7,8,d.z*7)
-   );
+   r.velocity.add(new THREE.Vector3(d.x*7,8,d.z*7));
   }
  }
 
  shake=1.5;
-
  purpleLight.position.copy(pos);
  purpleLight.intensity=8;
 }
@@ -696,7 +794,6 @@ function chargePurple(){
  if(charging)return;
 
  charging=true;
- chargeTime=0;
 
  const left=new THREE.Mesh(
   new THREE.SphereGeometry(.35,16,16),
@@ -805,13 +902,17 @@ document.getElementById("aim").addEventListener("click",()=>{
   aiming?"#7a239e":"#25113d";
 });
 
+/* TOUCH CAMERA ROTATION */
+
 let lastTouchX=null;
+let lastTouchY=null;
 
 renderer.domElement.addEventListener("pointerdown",e=>{
 
  if(e.pointerType==="mouse")return;
 
  lastTouchX=e.clientX;
+ lastTouchY=e.clientY;
 });
 
 renderer.domElement.addEventListener("pointermove",e=>{
@@ -823,21 +924,59 @@ renderer.domElement.addEventListener("pointermove",e=>{
  player.rotation.y-=dx*.008;
 
  lastTouchX=e.clientX;
+ lastTouchY=e.clientY;
 });
 
-renderer.domElement.addEventListener("pointerup",()=>{
- lastTouchX=null;
-});
+function stopTouchRotation(){
 
-renderer.domElement.addEventListener("pointercancel",()=>{
  lastTouchX=null;
-});
+ lastTouchY=null;
+}
+
+renderer.domElement.addEventListener("pointerup",stopTouchRotation);
+renderer.domElement.addEventListener("pointercancel",stopTouchRotation);
 
 window.addEventListener("mousemove",e=>{
 
  if(e.buttons===1){
   player.rotation.y-=e.movementX*.004;
  }
+});
+
+/* FULLSCREEN */
+
+const fullscreenButton=document.getElementById("fullscreen");
+
+fullscreenButton.addEventListener("click",async()=>{
+
+ try{
+
+  if(!document.fullscreenElement){
+
+   await document.documentElement.requestFullscreen();
+
+  }else{
+
+   await document.exitFullscreen();
+  }
+
+ }catch(error){
+
+  console.log("Fullscreen unavailable:",error);
+ }
+});
+
+document.addEventListener("fullscreenchange",()=>{
+
+ fullscreenButton.textContent=
+  document.fullscreenElement
+  ?"✕ EXIT FULL SCREEN"
+  :"⛶ FULL SCREEN";
+
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(innerWidth,innerHeight);
 });
 
 /* GAME LOOP */
@@ -847,7 +986,6 @@ let running=false;
 
 function update(dt){
 
- // Update animations even before game starts.
  if(mixer){
   mixer.update(dt);
  }
@@ -866,7 +1004,6 @@ function update(dt){
  if(keys.d||keys.arrowright||pressed.right)side+=1;
 
  const move=new THREE.Vector3(side,0,forward);
-
  const isMoving=move.lengthSq()>0;
 
  if(isMoving){
@@ -874,7 +1011,6 @@ function update(dt){
   move.normalize();
 
   const speed=6;
-
   const sin=Math.sin(player.rotation.y);
   const cos=Math.cos(player.rotation.y);
 
@@ -884,14 +1020,12 @@ function update(dt){
   player.position.z+=
    (-move.x*sin+move.z*cos)*speed*dt;
 
-  // Play real Walk animation.
   if(modelReady&&walkAction){
    switchAnimation(walkAction);
   }
 
  }else{
 
-  // Return to real Idle animation.
   if(modelReady&&idleAction){
    switchAnimation(idleAction);
   }
@@ -905,24 +1039,24 @@ function update(dt){
   player.position.z,-85,85
  );
 
- /* CAMERA */
+ /* CAMERA - CLOSER THIRD PERSON */
 
  const behind=new THREE.Vector3(
-  -Math.sin(player.rotation.y)*6,
-  4.2,
-  -Math.cos(player.rotation.y)*6
+  -Math.sin(player.rotation.y)*3.6,
+  2.8,
+  -Math.cos(player.rotation.y)*3.6
  );
 
  const target=player.position.clone().add(behind);
 
  camera.position.lerp(
   target,
-  1-Math.exp(-5*dt)
+  1-Math.exp(-7*dt)
  );
 
  camera.lookAt(
   player.position.x,
-  player.position.y+1.4,
+  player.position.y+1.5,
   player.position.z
  );
 
@@ -933,7 +1067,6 @@ function update(dt){
   const p=projectiles[i];
 
   p.previous.copy(p.mesh.position);
-
   p.mesh.position.addScaledVector(p.velocity,dt);
 
   p.mesh.rotation.x+=dt*3;
@@ -953,7 +1086,6 @@ function update(dt){
    if(p.mesh.position.distanceTo(center)<1.2){
 
     explosion(p.mesh.position.clone());
-
     hit=true;
     break;
    }
@@ -983,9 +1115,7 @@ function update(dt){
 
      obj.geometry.dispose();
 
-     if(obj.material){
-      obj.material.dispose();
-     }
+     if(obj.material)obj.material.dispose();
     }
    });
 
@@ -1000,7 +1130,6 @@ function update(dt){
   if(r.velocity.lengthSq()<.001)continue;
 
   r.velocity.y-=18*dt;
-
   r.mesh.position.addScaledVector(r.velocity,dt);
 
   r.mesh.rotation.x+=dt*2;
@@ -1009,7 +1138,6 @@ function update(dt){
   if(r.mesh.position.y<.35){
 
    r.mesh.position.y=.35;
-
    r.velocity.y=Math.abs(r.velocity.y)*.35;
 
    r.velocity.x*=.7;
@@ -1034,7 +1162,6 @@ function update(dt){
   if(e.kind==="debris"){
 
    e.velocity.y-=12*dt;
-
    e.mesh.position.addScaledVector(e.velocity,dt);
 
    e.mesh.rotation.x+=dt*2;
@@ -1043,7 +1170,6 @@ function update(dt){
    if(e.mesh.position.y<.12){
 
     e.mesh.position.y=.12;
-
     e.velocity.y=Math.abs(e.velocity.y)*.3;
 
     e.velocity.x*=.7;
@@ -1054,30 +1180,25 @@ function update(dt){
   if(e.kind==="dust"){
 
    e.mesh.position.addScaledVector(e.velocity,dt);
-
    e.mesh.scale.multiplyScalar(1+dt);
-
    e.mesh.material.opacity=.35*k;
   }
 
   if(e.kind==="ring"){
 
    e.mesh.scale.setScalar(1+(1-k)*7);
-
    e.mesh.material.opacity=k;
   }
 
   if(e.kind==="flash"){
 
    e.mesh.scale.setScalar(1+(1-k)*4);
-
    e.mesh.material.opacity=k;
   }
 
   if(e.life<=0){
 
    scene.remove(e.mesh);
-
    e.mesh.geometry.dispose();
 
    if(Array.isArray(e.mesh.material)){
@@ -1114,7 +1235,6 @@ function update(dt){
 document.getElementById("start").onclick=()=>{
 
  document.getElementById("menu").style.display="none";
-
  running=true;
 };
 
@@ -1138,7 +1258,6 @@ animate();
 window.addEventListener("resize",()=>{
 
  camera.aspect=innerWidth/innerHeight;
-
  camera.updateProjectionMatrix();
 
  renderer.setSize(innerWidth,innerHeight);
