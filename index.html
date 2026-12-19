@@ -322,6 +322,9 @@ let mixer=null;
 let idleAction=null;
 let walkAction=null;
 let currentAction=null;
+let punchAction=null;
+let kickAction=null;
+let isAttacking=false;
 
 const MODEL_ROTATION=0;
 
@@ -347,6 +350,21 @@ function switchAnimation(next){
  next.play();
 
  currentAction=next;
+}
+
+function playCombatAnimation(action){
+ if(!action||!mixer)return;
+ if(currentAction&&currentAction!==action)currentAction.fadeOut(.08);
+ action.stop();
+ action.reset();
+ action.setLoop(THREE.LoopOnce,1);
+ action.clampWhenFinished=true;
+ action.setEffectiveTimeScale(1);
+ action.setEffectiveWeight(1);
+ action.fadeIn(.08);
+ action.play();
+ currentAction=action;
+ isAttacking=true;
 }
 
 function loadAnimations(){
@@ -402,6 +420,31 @@ function loadAnimations(){
 
    mixer=new THREE.AnimationMixer(gojoModel);
 
+   mixer.addEventListener("finished",event=>{
+    if(event.action===punchAction||event.action===kickAction){
+     isAttacking=false;
+     currentAction=null;
+    }
+   });
+
+   loader.load("./gojo-satoru-punch-2.glb",gltf=>{
+    if(gltf.animations&&gltf.animations.length){
+     punchAction=mixer.clipAction(gltf.animations[0]);
+     punchAction.setLoop(THREE.LoopOnce,1);
+     punchAction.clampWhenFinished=true;
+     console.log("PUNCH ANIMATION LOADED",gltf.animations[0].name);
+    }
+   },undefined,error=>console.error("Punch animation load error:",error));
+
+   loader.load("./gojo-satoru-roundhouse-kick.glb",gltf=>{
+    if(gltf.animations&&gltf.animations.length){
+     kickAction=mixer.clipAction(gltf.animations[0]);
+     kickAction.setLoop(THREE.LoopOnce,1);
+     kickAction.clampWhenFinished=true;
+     console.log("KICK ANIMATION LOADED",gltf.animations[0].name);
+    }
+   },undefined,error=>console.error("Kick animation load error:",error));
+
    const idleClip=
     idleGLTF.animations.find(a=>
      a.name.toLowerCase().includes("idle")
@@ -434,7 +477,7 @@ function loadAnimations(){
       walkAction.setLoop(THREE.LoopRepeat,Infinity);
 
       document.getElementById("animationStatus").textContent=
-       "ANIMATION: IDLE / WALK";
+       "ANIMATION: IDLE / WALK / PUNCH / KICK";
 
       console.log("WALK ANIMATION LOADED",walkClip.name);
 
@@ -905,6 +948,8 @@ function meleeAttack(){
  comboTimer=1.05;
  comboStep=comboStep%3+1;
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ const combatAction=comboStep===3?kickAction:punchAction;
+ if(combatAction)playCombatAnimation(combatAction);
  const hitPoint=player.position.clone().addScaledVector(direction,1.35);
  hitPoint.y=1.25;
  const slash=new THREE.Mesh(
@@ -1142,13 +1187,13 @@ function update(dt){
   player.position.z+=
    (-move.x*sin+move.z*cos)*speed*dt;
 
-  if(modelReady&&walkAction){
+  if(!isAttacking&&modelReady&&walkAction){
    switchAnimation(walkAction);
   }
 
  }else{
 
-  if(modelReady&&idleAction){
+  if(!isAttacking&&modelReady&&idleAction){
    switchAnimation(idleAction);
   }
  }
