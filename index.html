@@ -121,7 +121,7 @@ button{
  align-items:center;
 }
 
-#dash,#burst,#attack{
+#dash,#burst,#attack,#dodge,#blue,#red{
  width:82px;
  height:40px;
  padding:0 8px;
@@ -131,6 +131,9 @@ button{
 }
 
 #burst{border-color:#e0baff;box-shadow:0 0 14px #9c00ff;}
+#blue{border-color:#65caff;box-shadow:0 0 14px #168bff;}
+#red{border-color:#ff7777;box-shadow:0 0 14px #e21c3d;}
+#dodge{border-color:#d6d6ff;}
 
 #attack{width:88px;height:48px;padding:0 8px;font-size:13px;background:linear-gradient(135deg,#54206f,#210b38);border:1px solid #f0caff;box-shadow:0 0 16px #b34cff;}
 
@@ -234,6 +237,9 @@ button{
  <div id="actions">
   <button id="aim">AIM</button>
   <button id="dash">DASH</button>
+  <button id="dodge">DODGE</button>
+  <button id="blue">LAPSE BLUE</button>
+  <button id="red">REVERSAL RED</button>
   <button id="burst">ENERGY BURST</button>
   <button id="attack">ATTACK</button>
   <button id="purple">HOLLOW<br>PURPLE</button>
@@ -616,6 +622,13 @@ let dashCooldown=0;
 let dashTime=0;
 let dashDirection=new THREE.Vector3();
 let burstCooldown=0;
+let dodgeCooldown=0;
+let blueCooldown=0;
+let redCooldown=0;
+let blueTime=0;
+const bluePoint=new THREE.Vector3();
+let dodgeTime=0;
+let dodgeDirection=new THREE.Vector3();
 let attackCooldown=0;
 let comboStep=0;
 let comboTimer=0;
@@ -941,6 +954,99 @@ function energyBurst(){
  explosion(point);
 }
 
+/* LAPSE BLUE: ATTRACT NEARBY ROCKS */
+function lapseBlue(){
+ if(!running||blueCooldown>0)return;
+ blueCooldown=4.5;
+ blueTime=1.25;
+ const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ bluePoint.copy(player.position).addScaledVector(direction,5);
+ bluePoint.y=1.2;
+ const orb=new THREE.Mesh(
+  new THREE.SphereGeometry(.9,20,16),
+  new THREE.MeshBasicMaterial({color:0x168cff,transparent:true,opacity:.32,wireframe:true})
+ );
+ orb.position.copy(bluePoint);
+ addEffect(orb,1.3,"bluefield");
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(1.25,.055,8,40),
+  new THREE.MeshBasicMaterial({color:0x75d8ff,transparent:true,opacity:.9})
+ );
+ ring.position.copy(bluePoint);
+ ring.rotation.x=Math.PI/2;
+ addEffect(ring,1.3,"ring");
+}
+
+/* REVERSAL RED: REPULSION BLAST */
+function reversalRed(){
+ if(!running||redCooldown>0)return;
+ redCooldown=3.8;
+ const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ const point=player.position.clone().addScaledVector(direction,3.2);
+ point.y=.8;
+ const flash=new THREE.Mesh(
+  new THREE.SphereGeometry(1,20,16),
+  new THREE.MeshBasicMaterial({color:0xff243f,transparent:true,opacity:.75})
+ );
+ flash.position.copy(point);
+ addEffect(flash,.55,"redflash");
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(1,.09,8,48),
+  new THREE.MeshBasicMaterial({color:0xff526d,transparent:true,opacity:.95})
+ );
+ ring.position.set(point.x,.18,point.z);
+ ring.rotation.x=Math.PI/2;
+ addEffect(ring,.8,"redring");
+ for(const r of rocks){
+  const dx=r.mesh.position.x-point.x;
+  const dz=r.mesh.position.z-point.z;
+  const d=Math.hypot(dx,dz);
+  if(d<8){
+   const n=d||1;
+   const force=(8-d)*1.8;
+   r.velocity.add(new THREE.Vector3(dx/n*force,4+force*.35,dz/n*force));
+  }
+ }
+ for(const t of trees){
+  if(t.broken)continue;
+  const dx=t.group.position.x-point.x;
+  const dz=t.group.position.z-point.z;
+  if(Math.hypot(dx,dz)<5.5){
+   t.broken=true;
+   t.crown.visible=false;
+   t.trunk.visible=false;
+   for(let j=0;j<3;j++){
+    const log=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,1.25,7),woodMat);
+    log.position.set(t.group.position.x,.65+j*.35,t.group.position.z);
+    log.rotation.z=(Math.random()-.5)*1.8;
+    addEffect(log,3.2,"debris",{velocity:new THREE.Vector3(dx*.7+(Math.random()-.5)*3,3+j,dz*.7+(Math.random()-.5)*3)});
+   }
+  }
+ }
+ shake=Math.max(shake,.8);
+}
+
+/* DODGE: QUICK DIRECTIONAL EVADE */
+function triggerDodge(){
+ if(!running||dodgeCooldown>0)return;
+ dodgeCooldown=.85;
+ dodgeTime=.16;
+ let forward=0,side=0;
+ if(keys.w||keys.arrowup||pressed.forward)forward+=1;
+ if(keys.s||keys.arrowdown||pressed.back)forward-=1;
+ if(keys.a||keys.arrowleft||pressed.left)side-=1;
+ if(keys.d||keys.arrowright||pressed.right)side+=1;
+ if(forward===0&&side===0)forward=-1;
+ const sin=Math.sin(player.rotation.y),cos=Math.cos(player.rotation.y);
+ dodgeDirection.set(side*cos+forward*sin,0,-side*sin+forward*cos).normalize();
+ const ghost=new THREE.Mesh(
+  new THREE.SphereGeometry(.8,10,8),
+  new THREE.MeshBasicMaterial({color:0xb8c9ff,transparent:true,opacity:.22,wireframe:true})
+ );
+ ghost.position.set(player.position.x,.9,player.position.z);
+ addEffect(ghost,.28,"dodgeghost");
+}
+
 /* MELEE COMBAT */
 function meleeAttack(){
  if(!running||attackCooldown>0)return;
@@ -1006,6 +1112,15 @@ window.addEventListener("keydown",e=>{
  if(e.key.toLowerCase()==="j"&&!e.repeat){
   energyBurst();
  }
+ if(e.key.toLowerCase()==="u"&&!e.repeat){
+  lapseBlue();
+ }
+ if(e.key.toLowerCase()==="i"&&!e.repeat){
+  reversalRed();
+ }
+ if(e.key.toLowerCase()==="l"&&!e.repeat){
+  triggerDodge();
+ }
  if(e.key.toLowerCase()==="k"&&!e.repeat){
   meleeAttack();
  }
@@ -1041,6 +1156,19 @@ document.getElementById("dash").addEventListener("pointerdown",e=>{
 document.getElementById("burst").addEventListener("pointerdown",e=>{
  e.preventDefault();
  energyBurst();
+});
+
+document.getElementById("dodge").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ triggerDodge();
+});
+document.getElementById("blue").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ lapseBlue();
+});
+document.getElementById("red").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ reversalRed();
 });
 
 document.getElementById("attack").addEventListener("pointerdown",e=>{
@@ -1156,6 +1284,10 @@ function update(dt){
 
  cooldown=Math.max(0,cooldown-dt);
  dashCooldown=Math.max(0,dashCooldown-dt);
+ dodgeCooldown=Math.max(0,dodgeCooldown-dt);
+ blueCooldown=Math.max(0,blueCooldown-dt);
+ redCooldown=Math.max(0,redCooldown-dt);
+ blueTime=Math.max(0,blueTime-dt);
  burstCooldown=Math.max(0,burstCooldown-dt);
  attackCooldown=Math.max(0,attackCooldown-dt);
  comboTimer=Math.max(0,comboTimer-dt);
@@ -1202,6 +1334,21 @@ function update(dt){
   const step=Math.min(dt,dashTime);
   player.position.addScaledVector(dashDirection,22*step);
   dashTime-=step;
+ }
+ if(dodgeTime>0){
+  const step=Math.min(dt,dodgeTime);
+  player.position.addScaledVector(dodgeDirection,19*step);
+  dodgeTime-=step;
+ }
+ if(blueTime>0){
+  for(const r of rocks){
+   const pull=new THREE.Vector3(bluePoint.x-r.mesh.position.x,0,bluePoint.z-r.mesh.position.z);
+   const distance=pull.length();
+   if(distance>1.1&&distance<13){
+    pull.normalize();
+    r.velocity.addScaledVector(pull,Math.min(18/distance,5)*dt*8);
+   }
+  }
  }
 
  player.position.x=THREE.MathUtils.clamp(
@@ -1366,6 +1513,24 @@ function update(dt){
   if(e.kind==="slash"){
    e.mesh.scale.setScalar(.65+(1-k)*1.35);
    e.mesh.material.opacity=k;
+  }
+  if(e.kind==="bluefield"){
+   e.mesh.scale.setScalar(.8+(1-k)*2.2);
+   e.mesh.material.opacity=.32*k;
+   e.mesh.rotation.y+=dt*3;
+  }
+  if(e.kind==="redflash"){
+   e.mesh.scale.setScalar(1+(1-k)*5);
+   e.mesh.material.opacity=.75*k;
+  }
+  if(e.kind==="redring"){
+   e.mesh.scale.setScalar(1+(1-k)*5);
+   e.mesh.material.opacity=.95*k;
+  }
+  if(e.kind==="dodgeghost"){
+   e.mesh.position.y+=dt*1.5;
+   e.mesh.scale.multiplyScalar(1+dt*2);
+   e.mesh.material.opacity=.22*k;
   }
 
   if(e.kind==="flash"){
