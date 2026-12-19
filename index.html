@@ -568,7 +568,8 @@ function createTree(x,z){
  }
 
  trees.push({
-  group:g,trunk,crown,broken:false,fall:0,spin:0
+  group:g,trunk,crown,broken:false,falling:false,
+  fallTarget:new THREE.Quaternion()
  });
 }
 
@@ -642,6 +643,65 @@ function addEffect(mesh,life,kind,extra={}){
  });
 }
 
+/* ENVIRONMENT DESTRUCTION HELPERS */
+function toppleTree(tree,dx,dz,power=1){
+ if(!tree||tree.broken)return;
+ tree.broken=true;
+ tree.falling=true;
+ const push=new THREE.Vector3(dx,0,dz);
+ if(push.lengthSq()<.001)push.set(1,0,0);
+ push.normalize();
+ const axis=new THREE.Vector3(push.z,0,-push.x).normalize();
+ tree.fallTarget.setFromAxisAngle(axis,Math.PI*(.38+.12*Math.min(power,1.5)));
+ const root=new THREE.Mesh(
+  new THREE.TorusGeometry(.38,.045,6,18),
+  new THREE.MeshBasicMaterial({color:0x594338,transparent:true,opacity:.8})
+ );
+ root.rotation.x=Math.PI/2;
+ root.position.set(tree.group.position.x,.07,tree.group.position.z);
+ addEffect(root,4,"rootdust");
+ for(let i=0;i<5;i++){
+  const dust=new THREE.Mesh(
+   new THREE.SphereGeometry(.12+Math.random()*.1,6,5),
+   new THREE.MeshBasicMaterial({color:0x8b765d,transparent:true,opacity:.65})
+  );
+  dust.position.set(tree.group.position.x+(Math.random()-.5)*.6,.15,tree.group.position.z+(Math.random()-.5)*.6);
+  addEffect(dust,.8,"dust",{velocity:new THREE.Vector3((Math.random()-.5)*1.5,1+Math.random()*1.5,(Math.random()-.5)*1.5)});
+ }
+}
+
+function breakRock(rock){
+ if(!rock||rock.broken)return;
+ rock.broken=true;
+ const center=rock.mesh.position.clone();
+ const material=new THREE.MeshStandardMaterial({color:0x77717c,roughness:1});
+ for(let i=0;i<5;i++){
+  const shard=new THREE.Mesh(new THREE.DodecahedronGeometry(.16+Math.random()*.16,0),material.clone());
+  shard.position.copy(center);
+  addEffect(shard,3.2,"debris",{
+   velocity:new THREE.Vector3((Math.random()-.5)*7,2+Math.random()*5,(Math.random()-.5)*7)
+  });
+ }
+ scene.remove(rock.mesh);
+ rock.mesh.geometry.dispose();
+ rock.mesh.material.dispose();
+}
+
+function createGroundCracks(pos,radius=3){
+ for(let i=0;i<9;i++){
+  const angle=Math.PI*2*i/9+(Math.random()-.5)*.25;
+  const length=radius*(.65+Math.random()*.55);
+  const points=[
+   new THREE.Vector3(pos.x+Math.cos(angle)*.25,.055,pos.z+Math.sin(angle)*.25),
+   new THREE.Vector3(pos.x+Math.cos(angle)*length*.45,.055,pos.z+Math.sin(angle)*length*.45),
+   new THREE.Vector3(pos.x+Math.cos(angle+(.12-Math.random()*.24))*length,.055,pos.z+Math.sin(angle+(.12-Math.random()*.24))*length)
+  ];
+  const geometry=new THREE.BufferGeometry().setFromPoints(points);
+  const crack=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x09070d,transparent:true,opacity:.95}));
+  addEffect(crack,18,"groundcrack");
+ }
+}
+
 function explosion(pos){
 
  const flash=new THREE.Mesh(
@@ -679,6 +739,7 @@ function explosion(pos){
  crater.rotation.x=-Math.PI/2;
  crater.position.set(pos.x,.04,pos.z);
  addEffect(crater,15,"crater");
+ createGroundCracks(pos,4.2);
 
  for(let i=0;i<24;i++){
 
@@ -727,85 +788,26 @@ function explosion(pos){
   });
  }
 
- // Tree destruction
+ // Trees topple from their roots instead of vanishing
  for(const t of trees){
-
   if(t.broken)continue;
-
   const dx=t.group.position.x-pos.x;
   const dz=t.group.position.z-pos.z;
   const d=Math.hypot(dx,dz);
-
-  if(d<9){
-
-   t.broken=true;
-   t.crown.visible=false;
-   t.trunk.visible=false;
-
-   for(let j=0;j<3;j++){
-
-    const log=new THREE.Mesh(
-     new THREE.CylinderGeometry(.2,.25,1.2,7),
-     woodMat
-    );
-
-    log.position.set(
-     t.group.position.x,
-     .7+j*.6,
-     t.group.position.z
-    );
-
-    log.rotation.z=Math.random()*2;
-
-    addEffect(log,7,"debris",{
-     velocity:new THREE.Vector3(
-      (dx/(d||1))*4+(Math.random()-.5)*2,
-      3+Math.random()*4,
-      (dz/(d||1))*4+(Math.random()-.5)*2
-     )
-    });
-   }
-
-   for(let j=0;j<9;j++){
-
-    const leaf=new THREE.Mesh(
-     new THREE.IcosahedronGeometry(.35,0),
-     leafMat
-    );
-
-    leaf.position.set(
-     t.group.position.x+(Math.random()-.5),
-     3+Math.random(),
-     t.group.position.z+(Math.random()-.5)
-    );
-
-    addEffect(leaf,5,"debris",{
-     velocity:new THREE.Vector3(
-      (Math.random()-.5)*8,
-      4+Math.random()*4,
-      (Math.random()-.5)*8
-     )
-    });
-   }
-  }
+  if(d<10)toppleTree(t,dx/(d||1),dz/(d||1),1.2-d*.04);
  }
 
- // Rock physics
+ // Nearby rocks fracture; distant rocks are thrown by the shockwave
  for(const r of rocks){
-
-  const d=new THREE.Vector3(
-   r.mesh.position.x-pos.x,
-   0,
-   r.mesh.position.z-pos.z
-  );
-
-  const len=d.length();
-
-  if(len<9){
-
-   d.normalize();
-
-   r.velocity.add(new THREE.Vector3(d.x*7,8,d.z*7));
+  if(r.broken)continue;
+  const dx=r.mesh.position.x-pos.x;
+  const dz=r.mesh.position.z-pos.z;
+  const len=Math.hypot(dx,dz);
+  if(len<3.7){
+   breakRock(r);
+  }else if(len<11){
+   const n=len||1;
+   r.velocity.add(new THREE.Vector3(dx/n*8,7,dz/n*8));
   }
  }
 
@@ -997,13 +999,16 @@ function reversalRed(){
  ring.position.set(point.x,.18,point.z);
  ring.rotation.x=Math.PI/2;
  addEffect(ring,.8,"redring");
+ createGroundCracks(point,3.2);
  for(const r of rocks){
+  if(r.broken)continue;
   const dx=r.mesh.position.x-point.x;
   const dz=r.mesh.position.z-point.z;
   const d=Math.hypot(dx,dz);
-  if(d<8){
+  if(d<2.8)breakRock(r);
+  else if(d<9){
    const n=d||1;
-   const force=(8-d)*1.8;
+   const force=(9-d)*2;
    r.velocity.add(new THREE.Vector3(dx/n*force,4+force*.35,dz/n*force));
   }
  }
@@ -1011,17 +1016,8 @@ function reversalRed(){
   if(t.broken)continue;
   const dx=t.group.position.x-point.x;
   const dz=t.group.position.z-point.z;
-  if(Math.hypot(dx,dz)<5.5){
-   t.broken=true;
-   t.crown.visible=false;
-   t.trunk.visible=false;
-   for(let j=0;j<3;j++){
-    const log=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,1.25,7),woodMat);
-    log.position.set(t.group.position.x,.65+j*.35,t.group.position.z);
-    log.rotation.z=(Math.random()-.5)*1.8;
-    addEffect(log,3.2,"debris",{velocity:new THREE.Vector3(dx*.7+(Math.random()-.5)*3,3+j,dz*.7+(Math.random()-.5)*3)});
-   }
-  }
+  const d=Math.hypot(dx,dz);
+  if(d<6)toppleTree(t,dx/(d||1),dz/(d||1),1);
  }
  shake=Math.max(shake,.8);
 }
@@ -1066,10 +1062,12 @@ function meleeAttack(){
  slash.rotation.set(0,player.rotation.y,0);
  addEffect(slash,.32,"slash");
  for(const r of rocks){
+  if(r.broken)continue;
   const dx=r.mesh.position.x-hitPoint.x;
   const dz=r.mesh.position.z-hitPoint.z;
   const d=Math.hypot(dx,dz);
-  if(d<2.8){
+  if(d<1.35)breakRock(r);
+  else if(d<3){
    const n=d||1;
    r.velocity.add(new THREE.Vector3(dx/n*5,3.5,dz/n*5));
   }
@@ -1079,17 +1077,7 @@ function meleeAttack(){
   const dx=t.group.position.x-hitPoint.x;
   const dz=t.group.position.z-hitPoint.z;
   const d=Math.hypot(dx,dz);
-  if(d<2.25){
-   t.broken=true;
-   t.crown.visible=false;
-   t.trunk.visible=false;
-   for(let j=0;j<3;j++){
-    const log=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,1.15,7),woodMat);
-    log.position.set(t.group.position.x,.5+j*.35,t.group.position.z);
-    log.rotation.z=(Math.random()-.5)*1.5;
-    addEffect(log,2.4,"debris",{velocity:new THREE.Vector3(dx/(d||1)*3+(Math.random()-.5)*2,2+j,dz/(d||1)*3+(Math.random()-.5)*2)});
-   }
-  }
+  if(d<2.5)toppleTree(t,dx/(d||1),dz/(d||1),.7);
  }
  shake=Math.max(shake,.32+comboStep*.08);
 }
@@ -1443,11 +1431,16 @@ function update(dt){
   }
  }
 
+ /* TREE FALL ANIMATION */
+ for(const t of trees){
+  if(!t.falling)continue;
+  t.group.quaternion.slerp(t.fallTarget,1-Math.exp(-5.5*dt));
+  if(t.group.quaternion.angleTo(t.fallTarget)<.025)t.falling=false;
+ }
+
  /* ROCK PHYSICS */
-
  for(const r of rocks){
-
-  if(r.velocity.lengthSq()<.001)continue;
+  if(r.broken||r.velocity.lengthSq()<.001)continue;
 
   r.velocity.y-=18*dt;
   r.mesh.position.addScaledVector(r.velocity,dt);
@@ -1531,6 +1524,13 @@ function update(dt){
    e.mesh.position.y+=dt*1.5;
    e.mesh.scale.multiplyScalar(1+dt*2);
    e.mesh.material.opacity=.22*k;
+  }
+  if(e.kind==="rootdust"){
+   e.mesh.material.opacity=.8*k;
+   e.mesh.scale.setScalar(1+(1-k)*.7);
+  }
+  if(e.kind==="groundcrack"){
+   e.mesh.material.opacity=.95*k;
   }
 
   if(e.kind==="flash"){
