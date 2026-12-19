@@ -121,7 +121,7 @@ button{
  align-items:center;
 }
 
-#dash,#burst{
+#dash,#burst,#attack{
  width:82px;
  height:40px;
  padding:0 8px;
@@ -131,6 +131,8 @@ button{
 }
 
 #burst{border-color:#e0baff;box-shadow:0 0 14px #9c00ff;}
+
+#attack{width:88px;height:48px;padding:0 8px;font-size:13px;background:linear-gradient(135deg,#54206f,#210b38);border:1px solid #f0caff;box-shadow:0 0 16px #b34cff;}
 
 #purple{
  width:105px;
@@ -233,6 +235,7 @@ button{
   <button id="aim">AIM</button>
   <button id="dash">DASH</button>
   <button id="burst">ENERGY BURST</button>
+  <button id="attack">ATTACK</button>
   <button id="purple">HOLLOW<br>PURPLE</button>
  </div>
 </div>
@@ -570,6 +573,9 @@ let dashCooldown=0;
 let dashTime=0;
 let dashDirection=new THREE.Vector3();
 let burstCooldown=0;
+let attackCooldown=0;
+let comboStep=0;
+let comboTimer=0;
 
 function addEffect(mesh,life,kind,extra={}){
 
@@ -892,6 +898,51 @@ function energyBurst(){
  explosion(point);
 }
 
+/* MELEE COMBAT */
+function meleeAttack(){
+ if(!running||attackCooldown>0)return;
+ attackCooldown=.28;
+ comboTimer=1.05;
+ comboStep=comboStep%3+1;
+ const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ const hitPoint=player.position.clone().addScaledVector(direction,1.35);
+ hitPoint.y=1.25;
+ const slash=new THREE.Mesh(
+  new THREE.TorusGeometry(1.05,.075,8,32,Math.PI),
+  new THREE.MeshBasicMaterial({color:comboStep===2?0x9feaff:0xd9a0ff,transparent:true,opacity:.95})
+ );
+ slash.position.copy(hitPoint);
+ slash.rotation.set(0,player.rotation.y,0);
+ addEffect(slash,.32,"slash");
+ for(const r of rocks){
+  const dx=r.mesh.position.x-hitPoint.x;
+  const dz=r.mesh.position.z-hitPoint.z;
+  const d=Math.hypot(dx,dz);
+  if(d<2.8){
+   const n=d||1;
+   r.velocity.add(new THREE.Vector3(dx/n*5,3.5,dz/n*5));
+  }
+ }
+ for(const t of trees){
+  if(t.broken)continue;
+  const dx=t.group.position.x-hitPoint.x;
+  const dz=t.group.position.z-hitPoint.z;
+  const d=Math.hypot(dx,dz);
+  if(d<2.25){
+   t.broken=true;
+   t.crown.visible=false;
+   t.trunk.visible=false;
+   for(let j=0;j<3;j++){
+    const log=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,1.15,7),woodMat);
+    log.position.set(t.group.position.x,.5+j*.35,t.group.position.z);
+    log.rotation.z=(Math.random()-.5)*1.5;
+    addEffect(log,2.4,"debris",{velocity:new THREE.Vector3(dx/(d||1)*3+(Math.random()-.5)*2,2+j,dz/(d||1)*3+(Math.random()-.5)*2)});
+   }
+  }
+ }
+ shake=Math.max(shake,.32+comboStep*.08);
+}
+
 /* INPUT */
 
 const keys={};
@@ -909,6 +960,9 @@ window.addEventListener("keydown",e=>{
  }
  if(e.key.toLowerCase()==="j"&&!e.repeat){
   energyBurst();
+ }
+ if(e.key.toLowerCase()==="k"&&!e.repeat){
+  meleeAttack();
  }
 });
 
@@ -942,6 +996,11 @@ document.getElementById("dash").addEventListener("pointerdown",e=>{
 document.getElementById("burst").addEventListener("pointerdown",e=>{
  e.preventDefault();
  energyBurst();
+});
+
+document.getElementById("attack").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ meleeAttack();
 });
 
 document.getElementById("purple").addEventListener("pointerdown",e=>{
@@ -1053,6 +1112,9 @@ function update(dt){
  cooldown=Math.max(0,cooldown-dt);
  dashCooldown=Math.max(0,dashCooldown-dt);
  burstCooldown=Math.max(0,burstCooldown-dt);
+ attackCooldown=Math.max(0,attackCooldown-dt);
+ comboTimer=Math.max(0,comboTimer-dt);
+ if(comboTimer<=0)comboStep=0;
 
  /* MOVEMENT */
 
@@ -1253,6 +1315,11 @@ function update(dt){
   if(e.kind==="ring"){
 
    e.mesh.scale.setScalar(1+(1-k)*7);
+   e.mesh.material.opacity=k;
+  }
+
+  if(e.kind==="slash"){
+   e.mesh.scale.setScalar(.65+(1-k)*1.35);
    e.mesh.material.opacity=k;
   }
 
