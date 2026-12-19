@@ -121,7 +121,7 @@ button{
  align-items:center;
 }
 
-#dash,#burst,#attack,#dodge,#blue,#red{
+#dash,#burst,#attack,#dodge,#blue,#red,#domain{
  width:82px;
  height:40px;
  padding:0 8px;
@@ -133,6 +133,7 @@ button{
 #burst{border-color:#e0baff;box-shadow:0 0 14px #9c00ff;}
 #blue{border-color:#65caff;box-shadow:0 0 14px #168bff;}
 #red{border-color:#ff7777;box-shadow:0 0 14px #e21c3d;}
+#domain{border-color:#e2c7ff;box-shadow:0 0 16px #b58aff;background:linear-gradient(135deg,#302052,#11142e);}
 #dodge{border-color:#d6d6ff;}
 
 #attack{width:88px;height:48px;padding:0 8px;font-size:13px;background:linear-gradient(135deg,#54206f,#210b38);border:1px solid #f0caff;box-shadow:0 0 16px #b34cff;}
@@ -240,6 +241,7 @@ button{
   <button id="dodge">DODGE</button>
   <button id="blue">LAPSE BLUE</button>
   <button id="red">REVERSAL RED</button>
+  <button id="domain">DOMAIN</button>
   <button id="burst">ENERGY BURST</button>
   <button id="attack">ATTACK</button>
   <button id="purple">HOLLOW<br>PURPLE</button>
@@ -307,6 +309,44 @@ scene.add(ground);
 const grid=new THREE.GridHelper(200,80,0x493052,0x29212e);
 grid.position.y=.015;
 scene.add(grid);
+
+/* DOMAIN EXPANSION VISUALS */
+const domainGroup=new THREE.Group();
+domainGroup.visible=false;
+scene.add(domainGroup);
+const domainDome=new THREE.Mesh(
+ new THREE.SphereGeometry(68,32,24),
+ new THREE.MeshBasicMaterial({color:0x111a4d,side:THREE.BackSide,transparent:true,opacity:.22,depthWrite:false})
+);
+domainGroup.add(domainDome);
+const domainCore=new THREE.Mesh(
+ new THREE.SphereGeometry(1.7,24,20),
+ new THREE.MeshBasicMaterial({color:0xc9d9ff,transparent:true,opacity:.85})
+);
+domainCore.position.set(0,8,0);
+domainGroup.add(domainCore);
+const domainRings=[];
+for(let i=0;i<5;i++){
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(5+i*3,.035,6,96),
+  new THREE.MeshBasicMaterial({color:i%2?0x8c7dff:0x75d9ff,transparent:true,opacity:.55})
+ );
+ ring.rotation.x=Math.PI/2+(i%2)*.22;
+ ring.position.y=.08+i*.035;
+ domainGroup.add(ring); domainRings.push(ring);
+}
+const starPositions=[];
+for(let i=0;i<520;i++){
+ const u=Math.random()*2-1, a=Math.random()*Math.PI*2;
+ const r=18+Math.random()*45, q=Math.sqrt(1-u*u);
+ starPositions.push(Math.cos(a)*q*r,u*r*.72,Math.sin(a)*q*r);
+}
+const starGeometry=new THREE.BufferGeometry();
+starGeometry.setAttribute("position",new THREE.Float32BufferAttribute(starPositions,3));
+const domainStars=new THREE.Points(starGeometry,new THREE.PointsMaterial({color:0xc8d7ff,size:.16,transparent:true,opacity:.9,sizeAttenuation:true}));
+domainGroup.add(domainStars);
+const domainLight=new THREE.PointLight(0x687dff,0,85);
+scene.add(domainLight);
 
 /* MATERIALS */
 
@@ -633,6 +673,20 @@ let dodgeDirection=new THREE.Vector3();
 let attackCooldown=0;
 let comboStep=0;
 let comboTimer=0;
+let domainActive=false;
+let domainTransition=0;
+let domainTarget=0;
+let domainElapsed=0;
+const normalSceneColor=new THREE.Color(0x090711);
+const domainSceneColor=new THREE.Color(0x080d2c);
+const normalFogColor=new THREE.Color(0x090711);
+const domainFogColor=new THREE.Color(0x111b48);
+const normalGroundColor=new THREE.Color(0x25212b);
+const domainGroundColor=new THREE.Color(0x101a3c);
+const normalGridMain=new THREE.Color(0x493052);
+const normalGridSub=new THREE.Color(0x29212e);
+const domainGridMain=new THREE.Color(0x6a9dff);
+const domainGridSub=new THREE.Color(0x263e83);
 
 function addEffect(mesh,life,kind,extra={}){
 
@@ -1082,6 +1136,28 @@ function meleeAttack(){
  shake=Math.max(shake,.32+comboStep*.08);
 }
 
+/* DOMAIN EXPANSION: UNLIMITED VOID */
+function toggleDomain(){
+ if(!running)return;
+ domainActive=!domainActive;
+ domainTarget=domainActive?1:0;
+ domainElapsed=0;
+ domainGroup.visible=true;
+ if(domainActive){
+  domainGroup.position.copy(player.position);
+  domainGroup.scale.setScalar(.015);
+  domainLight.position.copy(player.position);
+  shake=Math.max(shake,1.1);
+  const flash=new THREE.Mesh(new THREE.SphereGeometry(1,20,16),new THREE.MeshBasicMaterial({color:0xb8caff,transparent:true,opacity:.8,side:THREE.BackSide}));
+  flash.position.copy(player.position); flash.position.y=1;
+  flash.scale.setScalar(1);
+  addEffect(flash,.55,"flash");
+  document.getElementById("domain").textContent="CLOSE DOMAIN";
+ }else{
+  document.getElementById("domain").textContent="DOMAIN";
+ }
+}
+
 /* INPUT */
 
 const keys={};
@@ -1111,6 +1187,9 @@ window.addEventListener("keydown",e=>{
  }
  if(e.key.toLowerCase()==="k"&&!e.repeat){
   meleeAttack();
+ }
+ if(e.key.toLowerCase()==="o"&&!e.repeat){
+  toggleDomain();
  }
 });
 
@@ -1157,6 +1236,10 @@ document.getElementById("blue").addEventListener("pointerdown",e=>{
 document.getElementById("red").addEventListener("pointerdown",e=>{
  e.preventDefault();
  reversalRed();
+});
+document.getElementById("domain").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ toggleDomain();
 });
 
 document.getElementById("attack").addEventListener("pointerdown",e=>{
@@ -1280,6 +1363,31 @@ function update(dt){
  attackCooldown=Math.max(0,attackCooldown-dt);
  comboTimer=Math.max(0,comboTimer-dt);
  if(comboTimer<=0)comboStep=0;
+
+ /* DOMAIN TRANSITION */
+ const domainStep=Math.min(dt/.95,1);
+ domainTransition=THREE.MathUtils.damp(domainTransition,domainTarget,4.2,dt);
+ if(domainActive){
+  domainElapsed+=dt;
+  domainGroup.position.lerp(player.position,.018);
+  domainGroup.rotation.y+=dt*.035;
+ }
+ domainGroup.scale.setScalar(Math.max(.001,domainTransition));
+ domainDome.material.opacity=.22*domainTransition;
+ domainStars.material.opacity=.9*domainTransition;
+ domainCore.material.opacity=(.55+Math.sin(performance.now()*.003)*.2)*domainTransition;
+ domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.12:.16);ring.material.opacity=.55*domainTransition;});
+ scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
+ scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
+ scene.fog.near=THREE.MathUtils.lerp(25,9,domainTransition);
+ scene.fog.far=THREE.MathUtils.lerp(100,82,domainTransition);
+ ground.material.color.copy(normalGroundColor).lerp(domainGroundColor,domainTransition);
+ const gridM=Array.isArray(grid.material)?grid.material:[grid.material];
+ if(gridM[0])gridM[0].color.copy(normalGridMain).lerp(domainGridMain,domainTransition);
+ if(gridM[1])gridM[1].color.copy(normalGridSub).lerp(domainGridSub,domainTransition);
+ domainLight.position.set(player.position.x,12,player.position.z);
+ domainLight.intensity=domainTransition*5.5;
+ if(!domainActive&&domainTransition<.015){domainGroup.visible=false;}
 
  /* MOVEMENT */
 
@@ -1571,6 +1679,9 @@ function update(dt){
   0,
   purpleLight.intensity-dt*8
  );
+ if(domainActive){
+  domainLight.intensity=5+Math.sin(performance.now()*.0018)*.7;
+ }
 }
 
 /* START */
