@@ -575,7 +575,7 @@ function playCombatAnimation(action){
 
 function loadAnimations(){
  const loader=new GLTFLoader();
- const modelSources=["./gojo-rigged.glb","./gojo-custom.glb"];
+ const modelSources=["./gojo-rigged.glb?v=3"];
  function loadCandidate(candidateIndex){
   loader.load(modelSources[candidateIndex],function(gltf){
   gojoModel=gltf.scene;
@@ -583,7 +583,8 @@ function loadAnimations(){
   const size=box.getSize(new THREE.Vector3());
   const center=box.getCenter(new THREE.Vector3());
   if(!Number.isFinite(size.y)||size.y<=0){
-   document.getElementById("loading").textContent="INVALID CUSTOM MODEL";
+   document.getElementById("loading").style.display="block";
+   document.getElementById("loading").textContent="INVALID CHARACTER MODEL BOUNDS";
    return;
   }
   const scale=2.5/size.y;
@@ -603,7 +604,6 @@ function loadAnimations(){
   gojoVisual.rotation.y=MODEL_ROTATION;
   gojoVisual.add(gojoModel);
   mixer=new THREE.AnimationMixer(gojoModel);
-  prepareMudraRig(gojoModel);
   const clip=name=>gltf.animations.find(a=>a.name.toLowerCase()===name.toLowerCase());
   const idleClip=clip("Idle"),walkClip=clip("Walk"),punchClip=clip("Punch"),kickClip=clip("Kick"),mudraClip=clip("Mudra");
   if(idleClip){
@@ -647,14 +647,12 @@ function loadAnimations(){
   document.getElementById("loading").style.display="none";
   console.log("CHARACTER MODEL LOADED",modelSources[candidateIndex],gltf.animations.map(a=>a.name));
  },undefined,error=>{
-  if(candidateIndex+1<modelSources.length){
-   console.warn("Rigged model unavailable; using previous character model.",error);
-   loadCandidate(candidateIndex+1);
-   return;
-  }
-  document.getElementById("loading").textContent="CHARACTER GLB LOAD ERROR";
+  const loadingLabel=document.getElementById("loading");
+  loadingLabel.style.display="block";
+  loadingLabel.textContent="CHARACTER LOAD FAILED: "+(error&&error.message?error.message:"Unable to parse gojo-rigged.glb");
   console.error("Character GLB loading error:",error);
   refreshAnimationStatus();
+  document.getElementById("animationStatus").textContent="ANIMATION: ERROR";
  });
  }
  loadCandidate(0);
