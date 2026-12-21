@@ -204,7 +204,7 @@ def add_clip(name, tracks):
     for bone, path, keys in tracks:
         times=np.asarray([k[0] for k in keys], dtype='<f4')
         values=np.asarray([quat(k[1]) for k in keys], dtype='<f4') if path=='rotation' else np.asarray([k[1] for k in keys], dtype='<f4')
-        tv=append_view(times.tobytes()); ta=append_accessor(tv,5126,len(times),'SCALAR')
+        tv=append_view(times.tobytes()); ta=append_accessor(tv,5126,len(times),'SCALAR',[float(times.min())],[float(times.max())])
         vv=append_view(values.tobytes()); va=append_accessor(vv,5126,len(values),'VEC4' if path=='rotation' else 'VEC3')
         samplers.append({'input':ta,'output':va,'interpolation':'LINEAR'})
         channels.append({'sampler':len(samplers)-1,'target':{'node':node_index[bone],'path':path}})
