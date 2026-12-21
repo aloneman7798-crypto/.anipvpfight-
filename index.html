@@ -1671,10 +1671,12 @@ function update(dt){
  const cinematicCloseup=domainSequence;
  const cameraDistance=cinematicCloseup?1.05:3.6;
  const cameraHeight=cinematicCloseup?2.05:2.8;
+ // During the Domain cinematic the camera moves in front of the character to frame the face.
+ const cameraSide=cinematicCloseup?-1:1;
  const behind=new THREE.Vector3(
-  -Math.sin(player.rotation.y)*cameraDistance,
+  -Math.sin(player.rotation.y)*cameraDistance*cameraSide,
   cameraHeight,
-  -Math.cos(player.rotation.y)*cameraDistance
+  -Math.cos(player.rotation.y)*cameraDistance*cameraSide
  );
  const target=player.position.clone().add(behind);
  const lookHeight=cinematicCloseup?2.05:1.5;
