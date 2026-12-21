@@ -494,14 +494,14 @@ function prepareMudraRig(root){
  });
  // Both forearms rise toward the face and fold inward; the GLB Mudra clip flexes the finger joints.
  const targets={
-  LeftShoulder:new THREE.Euler(-.08,0,.03),
-  LeftUpperArm:new THREE.Euler(-1.45,0,.66),
-  LeftLowerArm:new THREE.Euler(-1.4,0,.05),
-  LeftHand:new THREE.Euler(.15,1.2,0),
-  RightShoulder:new THREE.Euler(-.08,0,-.03),
-  RightUpperArm:new THREE.Euler(-1.45,0,-.66),
-  RightLowerArm:new THREE.Euler(-1.4,0,-.05),
-  RightHand:new THREE.Euler(.15,-1.2,0),
+  LeftShoulder:new THREE.Euler(0,0,.04),
+  LeftUpperArm:new THREE.Euler(0,0,.72),
+  LeftLowerArm:new THREE.Euler(0,0,1.9),
+  LeftHand:new THREE.Euler(.12,0,.28),
+  RightShoulder:new THREE.Euler(0,0,-.04),
+  RightUpperArm:new THREE.Euler(0,0,-.72),
+  RightLowerArm:new THREE.Euler(0,0,-1.9),
+  RightHand:new THREE.Euler(.12,0,-.28),
   Spine:new THREE.Euler(-.08,0,0),
   Neck:new THREE.Euler(.04,0,0),
   Head:new THREE.Euler(0,0,0)
@@ -575,7 +575,9 @@ function playCombatAnimation(action){
 
 function loadAnimations(){
  const loader=new GLTFLoader();
- loader.load("./gojo-custom.glb",function(gltf){
+ const modelSources=["./gojo-rigged.glb","./gojo-custom.glb"];
+ function loadCandidate(candidateIndex){
+  loader.load(modelSources[candidateIndex],function(gltf){
   gojoModel=gltf.scene;
   const box=new THREE.Box3().setFromObject(gojoModel);
   const size=box.getSize(new THREE.Vector3());
@@ -589,6 +591,7 @@ function loadAnimations(){
   gojoModel.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   gojoModel.traverse(obj=>{
    if(obj.isMesh){
+    obj.frustumCulled=false;
     obj.castShadow=true;
     obj.receiveShadow=true;
     if(obj.material){
@@ -642,12 +645,19 @@ function loadAnimations(){
   modelReady=true;
   refreshAnimationStatus();
   document.getElementById("loading").style.display="none";
-  console.log("CUSTOM GOJO GLB LOADED",gltf.animations.map(a=>a.name));
+  console.log("CHARACTER MODEL LOADED",modelSources[candidateIndex],gltf.animations.map(a=>a.name));
  },undefined,error=>{
-  document.getElementById("loading").textContent="CUSTOM GLB LOAD ERROR";
-  console.error("Custom GLB loading error:",error);
+  if(candidateIndex+1<modelSources.length){
+   console.warn("Rigged model unavailable; using previous character model.",error);
+   loadCandidate(candidateIndex+1);
+   return;
+  }
+  document.getElementById("loading").textContent="CHARACTER GLB LOAD ERROR";
+  console.error("Character GLB loading error:",error);
   refreshAnimationStatus();
  });
+ }
+ loadCandidate(0);
 }
 
 loadAnimations();
