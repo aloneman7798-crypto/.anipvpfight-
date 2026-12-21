@@ -343,8 +343,8 @@ const domainGroup=new THREE.Group();
 domainGroup.visible=false;
 scene.add(domainGroup);
 const domainDome=new THREE.Mesh(
- new THREE.SphereGeometry(68,32,24),
- new THREE.MeshBasicMaterial({color:0x111a4d,side:THREE.BackSide,transparent:true,opacity:.22,depthWrite:false})
+ new THREE.SphereGeometry(68,40,28),
+ new THREE.MeshBasicMaterial({color:0x14295f,side:THREE.BackSide,transparent:true,opacity:.3,depthWrite:false})
 );
 domainGroup.add(domainDome);
 const domainCore=new THREE.Mesh(
@@ -401,6 +401,40 @@ for(let i=0;i<4;i++){
  const floorRing=new THREE.Mesh(new THREE.TorusGeometry(8+i*7,.025,4,96),new THREE.MeshBasicMaterial({color:i%2?0x668dff:0x9edfff,transparent:true,opacity:.0,depthWrite:false}));
  floorRing.rotation.x=Math.PI/2;floorRing.position.y=.045+i*.006;domainGroup.add(floorRing);domainFloorRings.push(floorRing);
 }
+// Layered cosmic shell: a luminous blue-white horizon surrounding the player.
+const domainHalo=new THREE.Mesh(
+ new THREE.SphereGeometry(66,32,24),
+ new THREE.MeshBasicMaterial({color:0x527dff,wireframe:true,transparent:true,opacity:.0,side:THREE.BackSide,depthWrite:false})
+);
+domainGroup.add(domainHalo);
+const domainOuterRings=[];
+for(let i=0;i<3;i++){
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(27+i*10,.055,6,128),
+  new THREE.MeshBasicMaterial({color:i===1?0xf0f7ff:0x73caff,transparent:true,opacity:0,depthWrite:false})
+ );
+ ring.rotation.set(.45+i*.38,.2+i*.55,.15+i*.3);
+ domainGroup.add(ring);domainOuterRings.push(ring);
+}
+// A restrained spiral of luminous particles gives the void depth without heavy geometry.
+const nebulaPositions=[];
+for(let i=0;i<360;i++){
+ const arm=i%3, t=Math.random()*Math.PI*2;
+ const radius=7+Math.random()*49;
+ const angle=t+arm*Math.PI*2/3+radius*.075;
+ nebulaPositions.push(Math.cos(angle)*radius,(Math.random()-.5)*25,Math.sin(angle)*radius);
+}
+const nebulaGeometry=new THREE.BufferGeometry();
+nebulaGeometry.setAttribute("position",new THREE.Float32BufferAttribute(nebulaPositions,3));
+const domainNebula=new THREE.Points(nebulaGeometry,new THREE.PointsMaterial({color:0xd9edff,size:.19,transparent:true,opacity:0,depthWrite:false}));
+domainGroup.add(domainNebula);
+// Bright central information core, surrounded by a thin shell.
+const domainCoreShell=new THREE.Mesh(
+ new THREE.SphereGeometry(3.2,24,18),
+ new THREE.MeshBasicMaterial({color:0x9bdcff,wireframe:true,transparent:true,opacity:0,depthWrite:false})
+);
+domainCoreShell.position.copy(domainCore.position);
+domainGroup.add(domainCoreShell);
 
 /* MATERIALS */
 
@@ -756,11 +790,11 @@ let cinematicZoom=0;
 const cinemaFlash=document.getElementById("cinemaFlash");
 const speedLines=document.getElementById("speedLines");
 const normalSceneColor=new THREE.Color(0x090711);
-const domainSceneColor=new THREE.Color(0x080d2c);
+const domainSceneColor=new THREE.Color(0x030817);
 const normalFogColor=new THREE.Color(0x090711);
-const domainFogColor=new THREE.Color(0x111b48);
+const domainFogColor=new THREE.Color(0x07132d);
 const normalGroundColor=new THREE.Color(0x25212b);
-const domainGroundColor=new THREE.Color(0x101a3c);
+const domainGroundColor=new THREE.Color(0x08152c);
 const normalGridMain=new THREE.Color(0x493052);
 const normalGridSub=new THREE.Color(0x29212e);
 const domainGridMain=new THREE.Color(0x6a9dff);
@@ -1517,11 +1551,18 @@ function update(dt){
  domainGroup.scale.setScalar(Math.max(.001,domainTransition));
  domainDome.material.opacity=.22*domainTransition;
  domainStars.material.opacity=.9*domainTransition;
- domainCore.material.opacity=(.55+Math.sin(performance.now()*.003)*.2)*domainTransition;
- domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.12:.16);ring.material.opacity=.55*domainTransition;});
- domainRays.material.opacity=(.18+Math.sin(performance.now()*.0015)*.12)*domainTransition;
- domainInfo.rotation.y+=dt*.16;domainInfo.rotation.x+=dt*.035;domainInfo.material.opacity=.82*domainTransition;
- domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.22:.18);ring.material.opacity=.5*domainTransition;});
+ domainCore.material.opacity=(.72+Math.sin(performance.now()*.003)*.22)*domainTransition;
+ domainCore.scale.setScalar(1+Math.sin(performance.now()*.0022)*.12);
+ domainCoreShell.position.copy(domainCore.position);
+ domainCoreShell.rotation.y+=dt*.22;
+ domainCoreShell.material.opacity=.58*domainTransition;
+ domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.18:.22);ring.material.opacity=.68*domainTransition;});
+ domainRays.material.opacity=(.28+Math.sin(performance.now()*.0015)*.18)*domainTransition;
+ domainInfo.rotation.y+=dt*.22;domainInfo.rotation.x+=dt*.055;domainInfo.material.opacity=.95*domainTransition;
+ domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.3:.25);ring.material.opacity=.68*domainTransition;});
+ domainHalo.rotation.y-=dt*.012;domainHalo.material.opacity=.13*domainTransition;
+ domainNebula.rotation.y+=dt*.035;domainNebula.rotation.z-=dt*.012;domainNebula.material.opacity=.9*domainTransition;
+ domainOuterRings.forEach((ring,i)=>{ring.rotation.x+=dt*(i%2?.025:-.018);ring.rotation.y+=dt*(i%2?-.035:.028);ring.material.opacity=.52*domainTransition;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
  scene.fog.near=THREE.MathUtils.lerp(25,9,domainTransition);
