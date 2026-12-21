@@ -307,11 +307,15 @@ const camera=new THREE.PerspectiveCamera(
  200
 );
 
-const renderer=new THREE.WebGLRenderer({antialias:true});
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=true;
 document.body.appendChild(renderer.domElement);
 
 /* LIGHTS */
@@ -348,6 +352,7 @@ scene.add(grid);
 const domainGroup=new THREE.Group();
 domainGroup.visible=false;
 scene.add(domainGroup);
+let domainMudraStarted=false;
 const domainDome=new THREE.Mesh(
  new THREE.SphereGeometry(68,40,28),
  new THREE.MeshBasicMaterial({color:0x14295f,side:THREE.BackSide,transparent:true,opacity:.3,depthWrite:false})
@@ -413,9 +418,9 @@ const domainFloorGlow=new THREE.Mesh(
 );
 domainFloorGlow.rotation.x=-Math.PI/2;domainFloorGlow.position.y=.025;domainGroup.add(domainFloorGlow);
 const domainFloorRings=[];
-for(let i=0;i<4;i++){
- const floorRing=new THREE.Mesh(new THREE.TorusGeometry(8+i*7,.025,4,96),new THREE.MeshBasicMaterial({color:i%2?0x668dff:0x9edfff,transparent:true,opacity:.0,depthWrite:false}));
- floorRing.rotation.x=Math.PI/2;floorRing.position.y=.045+i*.006;domainGroup.add(floorRing);domainFloorRings.push(floorRing);
+for(let i=0;i<8;i++){
+ const floorRing=new THREE.Mesh(new THREE.TorusGeometry(7+i*6.8,.022,4,112),new THREE.MeshBasicMaterial({color:i%2?0x668dff:0x9edfff,transparent:true,opacity:.0,depthWrite:false}));
+ floorRing.rotation.x=Math.PI/2;floorRing.position.y=.045+i*.004;domainGroup.add(floorRing);domainFloorRings.push(floorRing);
 }
 // Layered cosmic shell: a luminous blue-white horizon surrounding the player.
 const domainHalo=new THREE.Mesh(
@@ -444,6 +449,17 @@ const nebulaGeometry=new THREE.BufferGeometry();
 nebulaGeometry.setAttribute("position",new THREE.Float32BufferAttribute(nebulaPositions,3));
 const domainNebula=new THREE.Points(nebulaGeometry,new THREE.PointsMaterial({color:0xd9edff,size:.19,transparent:true,opacity:0,depthWrite:false}));
 domainGroup.add(domainNebula);
+const vortexPositions=[];
+for(let i=0;i<960;i++){
+ const arm=i%3,radius=5+(i/960)*53;
+ const angle=(i/960)*Math.PI*10+arm*Math.PI*2/3;
+ const y=Math.sin(angle*1.7)*8+(Math.random()-.5)*4;
+ vortexPositions.push(Math.cos(angle)*radius,y,Math.sin(angle)*radius);
+}
+const vortexGeometry=new THREE.BufferGeometry();
+vortexGeometry.setAttribute("position",new THREE.Float32BufferAttribute(vortexPositions,3));
+const domainVortex=new THREE.Points(vortexGeometry,new THREE.PointsMaterial({color:0x8ebdff,size:.16,transparent:true,opacity:0,depthWrite:false}));
+domainGroup.add(domainVortex);
 // Bright central information core, surrounded by a thin shell.
 const domainCoreShell=new THREE.Mesh(
  new THREE.SphereGeometry(3.2,24,18),
@@ -491,77 +507,85 @@ let mudraBones=null;
 let mudraPoseWeight=0;
 const characterRigBones={};
 let rigMotionTime=0;
-const mudraBaseRotations=new Map();
-const mudraTargetRotations=new Map();
+let cinematicBlindfold=null;
+let cinematicEyes=null;
+let cinematicEyeMaterials=[];
 function prepareMudraRig(root){
- const names=["LeftShoulder","LeftUpperArm","LeftLowerArm","LeftHand","RightShoulder","RightUpperArm","RightLowerArm","RightHand","Spine","Neck","Head"];
  mudraBones={};
- mudraBaseRotations.clear();
- mudraTargetRotations.clear();
- root.traverse(obj=>{
-  if(names.includes(obj.name)){
-   mudraBones[obj.name]=obj;
-   mudraBaseRotations.set(obj.name,obj.quaternion.clone());
-  }
- });
- // Both forearms rise toward the face and fold inward; the GLB Mudra clip flexes the finger joints.
- const targets={
-  LeftShoulder:new THREE.Euler(0,0,.04),
-  LeftUpperArm:new THREE.Euler(0,0,.72),
-  LeftLowerArm:new THREE.Euler(0,0,1.9),
-  LeftHand:new THREE.Euler(.12,0,.28),
-  RightShoulder:new THREE.Euler(0,0,-.04),
-  RightUpperArm:new THREE.Euler(0,0,-.72),
-  RightLowerArm:new THREE.Euler(0,0,-1.9),
-  RightHand:new THREE.Euler(.12,0,-.28),
-  Spine:new THREE.Euler(-.08,0,0),
-  Neck:new THREE.Euler(.04,0,0),
-  Head:new THREE.Euler(0,0,0)
- };
- for(const [name,euler] of Object.entries(targets)){
-  if(mudraBones[name]){
-   const offset=new THREE.Quaternion().setFromEuler(euler);
-   mudraTargetRotations.set(name,mudraBaseRotations.get(name).clone().multiply(offset));
-  }
- }
+ root.traverse(obj=>{if(obj.isBone)mudraBones[obj.name]=obj;});
 }
 function updateMudraPose(dt,target){
- const speed=target>mudraPoseWeight?7:5;
- mudraPoseWeight=THREE.MathUtils.damp(mudraPoseWeight,target,speed,dt);
- if(!mudraBones)return;
- for(const [name,bone] of Object.entries(mudraBones)){
-  const base=mudraBaseRotations.get(name),pose=mudraTargetRotations.get(name);
-  if(!base)continue;
-  if(pose)bone.quaternion.copy(base).slerp(pose,mudraPoseWeight);
-  else bone.quaternion.copy(base);
+ // The GLB Mudra clip drives the actual joints; this only blends state.
+ mudraPoseWeight=THREE.MathUtils.damp(mudraPoseWeight,target,target>mudraPoseWeight?5.5:4.5,dt);
+}
+function createCinematicFaceRig(headBone){
+ if(!headBone)return;
+ cinematicBlindfold=new THREE.Group();
+ cinematicBlindfold.name="CinematicBlindfold";
+ const cloth=new THREE.MeshStandardMaterial({color:0x080b16,roughness:.96,metalness:0,transparent:true,opacity:1,side:THREE.DoubleSide});
+ const band=new THREE.Mesh(new THREE.BoxGeometry(.19,.034,.022),cloth);
+ band.position.set(0,-.018,.052);
+ cinematicBlindfold.add(band);
+ const strapL=new THREE.Mesh(new THREE.BoxGeometry(.045,.03,.02),cloth);
+ strapL.position.set(-.092,-.015,.006);
+ const strapR=new THREE.Mesh(new THREE.BoxGeometry(.045,.03,.02),cloth);
+ strapR.position.set(.092,-.015,.006);
+ cinematicBlindfold.add(strapL,strapR);
+ headBone.add(cinematicBlindfold);
+ cinematicBlindfold.visible=false;
+ cinematicEyes=new THREE.Group();
+ cinematicEyes.name="CinematicEyeReveal";
+ const eyeMat=new THREE.MeshBasicMaterial({color:0x86dcff,transparent:true,opacity:0});
+ for(const x of [-.028,.028]){
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.009,10,8),eyeMat.clone());
+  eye.position.set(x,-.018,.061);
+  cinematicEyes.add(eye);
+  cinematicEyeMaterials.push(eye.material);
+ }
+ const eyeGlow=new THREE.PointLight(0x70cfff,0,.42);
+ eyeGlow.position.set(0,-.018,.075);
+ cinematicEyes.add(eyeGlow);
+ cinematicEyes.userData.glow=eyeGlow;
+ headBone.add(cinematicEyes);
+ cinematicEyes.visible=true;
+}
+function resetDomainFace(){
+ if(cinematicBlindfold){
+  cinematicBlindfold.visible=true;
+  cinematicBlindfold.position.set(0,0,0);
+  cinematicBlindfold.rotation.set(0,0,0);
+  cinematicBlindfold.traverse(obj=>{if(obj.isMesh)obj.material.opacity=1;});
+ }
+ if(cinematicEyes){
+  cinematicEyes.visible=true;
+  cinematicEyeMaterials.forEach(m=>m.opacity=0);
+  if(cinematicEyes.userData.glow)cinematicEyes.userData.glow.intensity=0;
  }
 }
-
-function updateRigSecondaryMotion(dt){
- if(!modelReady||!running||isAttacking||domainSequence)return;
- rigMotionTime+=dt;
- const walking=currentAction===walkAction;
- const phase=rigMotionTime*(walking?8.5:2.1);
- const sin=Math.sin(phase),cos=Math.cos(phase);
- const add=(name,x,y,z)=>{
-  const bone=characterRigBones[name];
-  if(!bone)return;
-  bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z)));
- };
- for(const side of [-1,1]){
-  const label=side<0?"Left":"Right";
-  const armPhase=phase+(side<0?0:Math.PI);
-  const swing=Math.sin(armPhase);
-  add(label+"Shoulder",.018*cos*(walking?1:0),.035*swing*(walking?1:.25),side*.018*cos);
-  add(label+"UpperArm",.025*cos,.055*swing*(walking?.9:.28),side*(.045+.035*swing*(walking?1:.45)));
-  add(label+"LowerArm",.035*Math.max(0,swing),.018*cos,side*(.025+.055*Math.max(0,swing)));
-  add(label+"Hand",.045*sin,.025*cos,side*.035*sin);
-  for(let finger=1;finger<=4;finger++){
-   add(label+"Finger"+finger,.035+.025*Math.sin(phase+finger*.45),0,side*.008*sin);
-   add(label+"Finger"+finger+"Mid",.045+.025*cos,0,0);
-  }
-  add(label+"Thumb",.035*sin,side*.025*cos,side*.02*sin);
-  add(label+"ThumbTip",.025*cos,0,0);
+function updateDomainFace(time){
+ if(!cinematicBlindfold||!cinematicEyes)return;
+ const raw=THREE.MathUtils.clamp((time-1.12)/1.12,0,1);
+ const reveal=raw*raw*(3-2*raw);
+ cinematicBlindfold.position.set(-.13*reveal,.13*reveal,.035*reveal);
+ cinematicBlindfold.rotation.set(.12*reveal,.45*reveal,-1.45*reveal);
+ cinematicBlindfold.traverse(obj=>{if(obj.isMesh)obj.material.opacity=1-reveal;});
+ if(reveal>.98)cinematicBlindfold.visible=false;
+ cinematicEyeMaterials.forEach(m=>m.opacity=reveal);
+ if(cinematicEyes.userData.glow)cinematicEyes.userData.glow.intensity=reveal*1.35;
+}
+function alignFeetToGround(){
+ if(!gojoModel)return;
+ const left=characterRigBones.LeftToe||characterRigBones.LeftFoot;
+ const right=characterRigBones.RightToe||characterRigBones.RightFoot;
+ if(!left&&!right)return;
+ gojoModel.updateMatrixWorld(true);
+ const a=new THREE.Vector3(),b=new THREE.Vector3();
+ if(left)left.getWorldPosition(a);else a.y=Infinity;
+ if(right)right.getWorldPosition(b);else b.y=Infinity;
+ const lowest=Math.min(a.y,b.y);
+ if(Number.isFinite(lowest)&&Math.abs(lowest)>.0002){
+  gojoModel.position.y-=lowest;
+  gojoModel.updateMatrixWorld(true);
  }
 }
 
@@ -577,6 +601,9 @@ const MODEL_ROTATION=0;
 const aura=new THREE.PointLight(0x8b00ff,1.5,5);
 aura.position.y=1.4;
 player.add(aura);
+const domainRimLight=new THREE.PointLight(0x62bfff,0,7);
+domainRimLight.position.set(0,1.65,.25);
+player.add(domainRimLight);
 
 /* ANIMATION SYSTEM */
 
@@ -599,23 +626,27 @@ function switchAnimation(next){
 }
 
 function playCombatAnimation(action){
- if(!action||!mixer)return;
- if(currentAction&&currentAction!==action)currentAction.fadeOut(.08);
- action.stop();
- action.reset();
- action.setLoop(THREE.LoopOnce,1);
- action.clampWhenFinished=true;
- action.setEffectiveTimeScale(1);
- action.setEffectiveWeight(1);
- action.fadeIn(.08);
- action.play();
- currentAction=action;
- isAttacking=true;
+ if(!action||!mixer||domainSequence)return;
+ if(currentAction&&currentAction!==action)currentAction.fadeOut(.10);
+ action.stop();action.reset();
+ action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+ action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);
+ action.fadeIn(.10);action.play();
+ currentAction=action;isAttacking=true;
+}
+function startDomainMudra(){
+ if(!mudraAction||!mixer||domainMudraStarted)return;
+ domainMudraStarted=true;
+ if(currentAction&&currentAction!==mudraAction)currentAction.fadeOut(.18);
+ mudraAction.stop();mudraAction.reset();
+ mudraAction.setLoop(THREE.LoopOnce,1);mudraAction.clampWhenFinished=true;
+ mudraAction.setEffectiveTimeScale(1);mudraAction.setEffectiveWeight(1);
+ mudraAction.fadeIn(.25);mudraAction.play();currentAction=mudraAction;
 }
 
 function loadAnimations(){
  const loader=new GLTFLoader();
- const modelSources=["./gojo-rigged.glb?v=4"];
+ const modelSources=["./gojo-rigged.glb?v=5"];
  function loadCandidate(candidateIndex){
   loader.load(modelSources[candidateIndex],function(gltf){
   gojoModel=gltf.scene;
@@ -630,7 +661,7 @@ function loadAnimations(){
   const scale=2.5/size.y;
   gojoModel.scale.setScalar(scale);
   // Sink the sole plane very slightly into the ground to remove the visible hover gap.
-  const soleContact=0.045;
+  const soleContact=0.008;
   gojoModel.position.set(-center.x*scale,-box.min.y*scale-soleContact,-center.z*scale);
   gojoModel.traverse(obj=>{
    if(obj.isMesh){
@@ -650,6 +681,8 @@ function loadAnimations(){
   gojoModel.traverse(obj=>{
    if(obj.isBone){rigJointCount++;characterRigBones[obj.name]=obj;}
   });
+  prepareMudraRig(gojoModel);
+  createCinematicFaceRig(characterRigBones.Head);
   console.log("UPLOADED CHARACTER RIG",rigJointCount,"bones; animations:",gltf.animations.map(a=>a.name));
   mixer=new THREE.AnimationMixer(gojoModel);
   const clip=name=>gltf.animations.find(a=>a.name.toLowerCase()===name.toLowerCase());
@@ -691,6 +724,7 @@ function loadAnimations(){
    }
   });
   modelReady=true;
+  alignFeetToGround();
   refreshAnimationStatus();
   document.getElementById("loading").style.display="none";
   console.log("CHARACTER MODEL LOADED",modelSources[candidateIndex],gltf.animations.map(a=>a.name));
@@ -1364,20 +1398,17 @@ function setDomainEnvironment(hidden){
 }
 function toggleDomain(){
  if(!running||domainSequence||domainCooldown>0)return;
- domainSequence=true;domainSequenceTime=0;domainCooldown=12;
+ domainSequence=true;domainSequenceTime=0;domainCooldown=14;
  domainActive=false;domainTarget=0;domainElapsed=0;
- mudraPoseWeight=0;
- if(currentAction){currentAction.fadeOut(.1);currentAction=null;}
- if(mudraAction){
-  mudraAction.stop();mudraAction.reset();mudraAction.setLoop(THREE.LoopOnce,1);
-  mudraAction.clampWhenFinished=true;mudraAction.setEffectiveTimeScale(1);
-  mudraAction.setEffectiveWeight(1);mudraAction.fadeIn(.12);mudraAction.play();
- }
+ domainMudraStarted=false;mudraPoseWeight=0;
+ if(currentAction){currentAction.fadeOut(.18);currentAction=null;}
+ if(mudraAction)mudraAction.stop();
+ resetDomainFace();
  cinematicZoom=Math.max(cinematicZoom,2.1);
  domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
- domainCinematic.className="show charge";
- document.getElementById("domain").textContent="EXPANDING...";
- cinematicImpact(1.35);speedLineTime=.8;shake=Math.max(shake,.8);
+ domainCinematic.className="show";
+ document.getElementById("domain").textContent="DOMAIN SEQUENCE";
+ cinematicImpact(.85);speedLineTime=.55;shake=Math.max(shake,.45);
  spawnDomainCharge();playDomainHum();
 }
 
@@ -1573,9 +1604,8 @@ let running=false;
 
 function update(dt){
 
- if(mixer){
-  mixer.update(dt);
- }
+ if(mixer){mixer.update(dt);}
+ if(modelReady)alignFeetToGround();
 
  if(!running)return;
 
@@ -1590,31 +1620,49 @@ function update(dt){
  comboTimer=Math.max(0,comboTimer-dt);
  if(comboTimer<=0)comboStep=0;
 
- /* DOMAIN CINEMATIC TIMELINE */
+ /* DOMAIN CINEMATIC: face reveal -> blindfold removal -> hand seal -> expansion */
  domainCooldown=Math.max(0,domainCooldown-dt);
  if(domainSequence){
   domainSequenceTime+=dt;
-  if(domainSequenceTime<1.5){
-   updateMudraPose(dt,1);
-   domainCinematic.className="show charge";
+  const t=domainSequenceTime;
+  updateDomainFace(t);
+  if(t<1.12){
+   updateMudraPose(dt,0);
+   domainCinematic.className="show";
+   if(Math.random()<dt*9)spawnDomainCharge();
+  }else if(t<2.35){
+   updateMudraPose(dt,0);
+   domainCinematic.className="show reveal";
    if(Math.random()<dt*12)spawnDomainCharge();
-  }else if(domainSequenceTime<3){
+  }else if(t<4.85){
+   if(!domainMudraStarted)startDomainMudra();
+   updateMudraPose(dt,THREE.MathUtils.clamp((t-2.35)/.65,0,1));
+   domainCinematic.className="show hands charge";
+  }else if(t<5.65){
+   if(!domainActive){
+    domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;
+    setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.35);
+    cinematicImpact(2.35);playDomainImpact();speedLineTime=1.25;shake=Math.max(shake,1.75);
+    spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,64,9);
+   }
    updateMudraPose(dt,1);
-   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.1);cinematicImpact(2.2);playDomainImpact();speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
    domainCinematic.className="show activate";
-   if(Math.random()<dt*3)spawnDomainWave();
-  }else if(domainSequenceTime<6){
+   if(Math.random()<dt*4)spawnDomainWave();
+  }else if(t<8.05){
    updateMudraPose(dt,1);
    domainCinematic.className="show expand";
-  }else if(domainSequenceTime<8){
+   if(Math.random()<dt*2.5)spawnDomainCharge();
+  }else if(t<9.35){
    updateMudraPose(dt,0);
-   if(domainActive){domainActive=false;domainTarget=0;setDomainEnvironment(false);cinematicImpact(1.2);spawnDomainWave();}
+   if(domainActive){domainActive=false;domainTarget=0;setDomainEnvironment(false);cinematicImpact(1.35);spawnDomainWave();}
    domainCinematic.className="show";
   }else{
-   domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);updateMudraPose(dt,0);domainCinematic.className="";
-   if(mudraAction)mudraAction.fadeOut(.15);
+   domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);
+   updateMudraPose(dt,0);domainCinematic.className="";
+   if(mudraAction)mudraAction.fadeOut(.22);
    if(modelReady&&idleAction)switchAnimation(idleAction);
    document.getElementById("domain").textContent="DOMAIN [Q]";
+   resetDomainFace();
   }
  }
  if(!domainSequence&&mudraPoseWeight>.001)updateMudraPose(dt,0);
@@ -1642,6 +1690,7 @@ function update(dt){
  domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.3:.25);ring.material.opacity=.68*domainTransition;});
  domainHalo.rotation.y-=dt*.012;domainHalo.material.opacity=.13*domainTransition;
  domainNebula.rotation.y+=dt*.035;domainNebula.rotation.z-=dt*.012;domainNebula.material.opacity=.9*domainTransition;
+ domainVortex.rotation.y-=dt*.12;domainVortex.rotation.z+=dt*.035;domainVortex.material.opacity=.95*domainTransition;
  domainOuterRings.forEach((ring,i)=>{ring.rotation.x+=dt*(i%2?.025:-.018);ring.rotation.y+=dt*(i%2?-.035:.028);ring.material.opacity=.52*domainTransition;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
@@ -1652,7 +1701,8 @@ function update(dt){
  if(gridM[0])gridM[0].color.copy(normalGridMain).lerp(domainGridMain,domainTransition);
  if(gridM[1])gridM[1].color.copy(normalGridSub).lerp(domainGridSub,domainTransition);
  domainLight.position.set(player.position.x,12,player.position.z);
- domainLight.intensity=domainTransition*5.5;
+ domainLight.intensity=domainTransition*7.0;
+ domainRimLight.intensity=domainTransition*2.8;
  if(!domainActive&&domainTransition<.015){domainGroup.visible=false;}
 
  /* MOVEMENT */
@@ -1693,8 +1743,6 @@ function update(dt){
   }
  }
 
- updateRigSecondaryMotion(dt);
-
  if(dashTime>0){
   const step=Math.min(dt,dashTime);
   player.position.addScaledVector(dashDirection,22*step);
@@ -1727,22 +1775,36 @@ function update(dt){
  contactShadow.position.z=player.position.z;
  contactShadow.material.opacity=domainSequence ? .13 : .24;
 
- /* CAMERA - CLOSER THIRD PERSON */
-
- const cinematicCloseup=domainSequence;
- const cameraDistance=cinematicCloseup?1.05:3.6;
- const cameraHeight=cinematicCloseup?2.05:2.8;
- // During the Domain cinematic the camera moves in front of the character to frame the face.
- const cameraSide=cinematicCloseup?-1:1;
- const behind=new THREE.Vector3(
-  -Math.sin(player.rotation.y)*cameraDistance*cameraSide,
-  cameraHeight,
-  -Math.cos(player.rotation.y)*cameraDistance*cameraSide
- );
- const target=player.position.clone().add(behind);
- const lookHeight=cinematicCloseup?2.05:1.5;
- camera.position.lerp(target,1-Math.exp(-(cinematicCloseup?5.5:7)*dt));
- camera.lookAt(player.position.x,player.position.y+lookHeight,player.position.z);
+ /* CINEMATIC CAMERA: face close-up, eye reveal, hand seal and wide-domain shots */
+ if(domainSequence){
+  const t=domainSequenceTime;
+  const forward=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+  const right=new THREE.Vector3(forward.z,0,-forward.x);
+  let distance,height,lookHeight,sideOffset;
+  if(t<1.12){
+   const k=THREE.MathUtils.clamp(t/1.12,0,1);
+   distance=THREE.MathUtils.lerp(3.7,1.05,k);height=2.18;lookHeight=2.16;sideOffset=.42*(1-k);
+  }else if(t<2.35){
+   distance=.78;height=2.20;lookHeight=2.18;sideOffset=.10;
+  }else if(t<4.85){
+   const k=THREE.MathUtils.clamp((t-2.35)/2.5,0,1);
+   distance=THREE.MathUtils.lerp(1.05,3.55,k);height=THREE.MathUtils.lerp(2.12,1.92,k);
+   lookHeight=THREE.MathUtils.lerp(2.05,1.38,k);sideOffset=.12+Math.sin(k*Math.PI)*.28;
+  }else{
+   const orbit=(t-4.85)*.16;
+   distance=4.7;height=2.55;lookHeight=1.28;sideOffset=Math.sin(orbit)*.65;
+  }
+  const cinematicPos=player.position.clone().addScaledVector(forward,distance).addScaledVector(right,sideOffset);
+  cinematicPos.y=player.position.y+height;
+  camera.position.lerp(cinematicPos,1-Math.exp(-dt*5.8));
+  camera.lookAt(player.position.x,player.position.y+lookHeight,player.position.z);
+ }else{
+  const distance=3.6,height=2.8;
+  const behind=new THREE.Vector3(-Math.sin(player.rotation.y)*distance,height,-Math.cos(player.rotation.y)*distance);
+  const target=player.position.clone().add(behind);
+  camera.position.lerp(target,1-Math.exp(-7*dt));
+  camera.lookAt(player.position.x,player.position.y+1.5,player.position.z);
+ }
 
  /* PROJECTILES */
 
@@ -1957,7 +2019,8 @@ function update(dt){
  speedLineTime=Math.max(0,speedLineTime-dt);
  cinemaFlash.style.opacity=impactTime>0?Math.min(.82,impactTime*7*impactStrength):0;
  speedLines.style.opacity=Math.min(.48,speedLineTime*1.3);
- camera.fov=THREE.MathUtils.damp(camera.fov,domainSequence?34:65-cinematicZoom*28,domainSequence?6:9,dt);
+ const targetFov=domainSequence?(domainSequenceTime<2.35?28:domainSequenceTime<4.85?43:56):65-cinematicZoom*28;
+ camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,domainSequence?7:9,dt);
  camera.updateProjectionMatrix();
 
  /* CAMERA SHAKE */
