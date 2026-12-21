@@ -1,0 +1,36 @@
+name: Check game JavaScript syntax
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - ".github/workflows/check-game-js.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Extract the game module
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          match = re.search(r'<script\\s+type="module"\\s*>([\\s\\S]*?)</script>', html)
+          if not match:
+              raise SystemExit("Game module script was not found")
+          Path("/tmp/game-check.mjs").write_text(match.group(1), encoding="utf-8")
+          print("Extracted game module:", len(match.group(1)), "characters")
+          PY
+      - name: Validate JavaScript syntax
+        run: node --check /tmp/game-check.mjs
