@@ -262,7 +262,7 @@ button{
 <div id="crosshair"></div>
 <div id="speedLines"></div>
 <div id="cinemaFlash"></div>
-<div id="domainCinematic"><div id="domainJapanese">領域展開</div><div id="domainEnglish">UNLIMITED VOID</div><div id="domainSubtitle">INFINITE INFORMATION</div></div>
+<div id="domainCinematic"><div id="domainJapanese">領域展開</div><div id="domainEnglish">INFINITE ARCHIVE</div><div id="domainSubtitle">ALL THINGS · ONE MOMENT</div></div>
 
 <div id="controls">
  <div id="pad">
@@ -471,6 +471,130 @@ const domainCoreShell=new THREE.Mesh(
 );
 domainCoreShell.position.copy(domainCore.position);
 domainGroup.add(domainCoreShell);
+
+/* ORIGINAL DOMAIN ENVIRONMENT: THE INFINITE ARCHIVE */
+const domainArchive=new THREE.Group();
+domainArchive.position.set(0,11.5,27);
+domainGroup.add(domainArchive);
+
+const archiveDisk=new THREE.Mesh(
+ new THREE.CircleGeometry(7.6,96),
+ new THREE.MeshBasicMaterial({color:0x01030a,transparent:true,opacity:.96,side:THREE.DoubleSide,depthWrite:false})
+);
+domainArchive.add(archiveDisk);
+
+const archiveCore=new THREE.Mesh(
+ new THREE.SphereGeometry(6.9,48,32),
+ new THREE.MeshBasicMaterial({color:0x02040c,transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false})
+);
+archiveCore.position.z=-.16;
+domainArchive.add(archiveCore);
+
+const archiveRings=[];
+[
+ {r:7.7,t:.11,c:0xe7f7ff},
+ {r:8.45,t:.045,c:0x83d5ff},
+ {r:9.55,t:.075,c:0xf2fbff},
+ {r:11.2,t:.035,c:0x6daeff},
+ {r:12.3,t:.055,c:0xb8e6ff}
+].forEach((spec,i)=>{
+ const ring=new THREE.Mesh(
+  new THREE.TorusGeometry(spec.r,spec.t,6,160),
+  new THREE.MeshBasicMaterial({color:spec.c,transparent:true,opacity:0,depthWrite:false})
+ );
+ ring.position.z=.08+i*.012;
+ domainArchive.add(ring);
+ archiveRings.push(ring);
+});
+
+const archiveSpokePositions=[];
+for(let i=0;i<144;i++){
+ const a=i/144*Math.PI*2;
+ const r1=8.65+(i%5)*.11;
+ const r2=11.85+(i%7)*.09;
+ archiveSpokePositions.push(Math.cos(a)*r1,Math.sin(a)*r1,.12,Math.cos(a+.012)*r2,Math.sin(a+.012)*r2,.12);
+}
+const archiveSpokeGeometry=new THREE.BufferGeometry();
+archiveSpokeGeometry.setAttribute("position",new THREE.Float32BufferAttribute(archiveSpokePositions,3));
+const archiveSpokes=new THREE.LineSegments(
+ archiveSpokeGeometry,
+ new THREE.LineBasicMaterial({color:0xbfeaff,transparent:true,opacity:0,depthWrite:false})
+);
+domainArchive.add(archiveSpokes);
+
+const archiveRibbons=[];
+for(let arm=0;arm<5;arm++){
+ const points=[];
+ for(let j=0;j<=100;j++){
+  const u=j/100;
+  const angle=u*Math.PI*3.1+arm*Math.PI*2/5;
+  const radius=1.1+u*6.4;
+  points.push(new THREE.Vector3(Math.cos(angle)*radius,Math.sin(angle)*radius,.17+Math.sin(angle*2+arm)*.035));
+ }
+ const curve=new THREE.CatmullRomCurve3(points);
+ const ribbon=new THREE.Mesh(
+  new THREE.TubeGeometry(curve,150,.022+(arm%2)*.012,5,false),
+  new THREE.MeshBasicMaterial({color:arm%2?0x72caff:0xf0faff,transparent:true,opacity:0,depthWrite:false})
+ );
+ domainArchive.add(ribbon);
+ archiveRibbons.push(ribbon);
+}
+
+const archiveParticlePositions=[];
+for(let i=0;i<720;i++){
+ const a=Math.random()*Math.PI*2;
+ const r=7.9+Math.random()*5.6;
+ archiveParticlePositions.push(
+  Math.cos(a)*r,
+  Math.sin(a)*r,
+  (Math.random()-.5)*1.8
+ );
+}
+const archiveParticleGeometry=new THREE.BufferGeometry();
+archiveParticleGeometry.setAttribute("position",new THREE.Float32BufferAttribute(archiveParticlePositions,3));
+const archiveParticles=new THREE.Points(
+ archiveParticleGeometry,
+ new THREE.PointsMaterial({color:0xe7f7ff,size:.075,transparent:true,opacity:0,sizeAttenuation:true,depthWrite:false})
+);
+domainArchive.add(archiveParticles);
+
+// Floating glass-like fragments are batched into one draw call for mobile performance.
+const shardGeometry=new THREE.OctahedronGeometry(.16,0);
+const shardMaterial=new THREE.MeshBasicMaterial({color:0xb9e8ff,wireframe:true,transparent:true,opacity:.0,depthWrite:false});
+const domainShardCloud=new THREE.InstancedMesh(shardGeometry,shardMaterial,144);
+const shardDummy=new THREE.Object3D();
+const shardSeeds=[];
+for(let i=0;i<144;i++){
+ const u=Math.random()*2-1;
+ const a=Math.random()*Math.PI*2;
+ const radius=24+Math.random()*31;
+ const q=Math.sqrt(1-u*u);
+ const seed={
+  x:Math.cos(a)*q*radius,
+  y:u*radius*.68,
+  z:Math.sin(a)*q*radius,
+  phase:Math.random()*Math.PI*2,
+  speed:.25+Math.random()*.7,
+  scale:.45+Math.random()*1.35
+ };
+ shardSeeds.push(seed);
+ shardDummy.position.set(seed.x,seed.y,seed.z);
+ shardDummy.rotation.set(Math.random()*Math.PI,Math.random()*Math.PI,Math.random()*Math.PI);
+ shardDummy.scale.setScalar(seed.scale);
+ shardDummy.updateMatrix();
+ domainShardCloud.setMatrixAt(i,shardDummy.matrix);
+}
+domainShardCloud.instanceMatrix.needsUpdate=true;
+domainGroup.add(domainShardCloud);
+
+// One outward-moving shell makes the domain feel like it expands through the entire scene.
+const domainBurstShell=new THREE.Mesh(
+ new THREE.SphereGeometry(1,36,28),
+ new THREE.MeshBasicMaterial({color:0xd9f4ff,wireframe:true,transparent:true,opacity:0,side:THREE.BackSide,depthWrite:false})
+);
+domainBurstShell.position.set(0,3.2,0);
+domainBurstShell.visible=false;
+domainGroup.add(domainBurstShell);
 
 /* MATERIALS */
 
@@ -1360,8 +1484,8 @@ function playDomainHum(){
   if(!domainSoundContext)domainSoundContext=new AudioCtx();
   if(domainSoundContext.state==="suspended")domainSoundContext.resume();
   const ctx=domainSoundContext,now=ctx.currentTime;
-  const master=ctx.createGain();master.gain.setValueAtTime(.0001,now);master.gain.exponentialRampToValueAtTime(.035,now+.65);master.gain.setValueAtTime(.025,now+5.8);master.gain.exponentialRampToValueAtTime(.0001,now+7.8);master.connect(ctx.destination);
-  [55,82.4,110].forEach((hz,index)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type=index===1?"triangle":"sine";osc.frequency.setValueAtTime(hz,now);osc.frequency.linearRampToValueAtTime(hz*1.35,now+3);osc.frequency.linearRampToValueAtTime(hz*.9,now+7.5);gain.gain.value=index===0?.55:.18;osc.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+7.9);});
+  const master=ctx.createGain();master.gain.setValueAtTime(.0001,now);master.gain.exponentialRampToValueAtTime(.035,now+.65);master.gain.setValueAtTime(.025,now+8.8);master.gain.exponentialRampToValueAtTime(.0001,now+10.8);master.connect(ctx.destination);
+  [55,82.4,110].forEach((hz,index)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type=index===1?"triangle":"sine";osc.frequency.setValueAtTime(hz,now);osc.frequency.linearRampToValueAtTime(hz*1.35,now+3.4);osc.frequency.linearRampToValueAtTime(hz*.9,now+10.4);gain.gain.value=index===0?.55:.18;osc.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+10.9);});
  }catch(err){console.warn("Domain audio unavailable",err);}
 }
 function playDomainImpact(){
@@ -1409,7 +1533,8 @@ function toggleDomain(){
  if(mudraAction)mudraAction.stop();
  resetDomainFace();
  cinematicZoom=Math.max(cinematicZoom,2.1);
- domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
+ domainGroup.position.copy(player.position);domainGroup.rotation.y=player.rotation.y;domainGroup.scale.setScalar(.001);domainGroup.visible=true;
+ domainBurstShell.visible=false;domainBurstShell.scale.setScalar(.001);domainBurstShell.material.opacity=0;
  domainCinematic.className="show";
  document.getElementById("domain").textContent="DOMAIN SEQUENCE";
  cinematicImpact(.85);speedLineTime=.55;shake=Math.max(shake,.45);
@@ -1635,34 +1760,41 @@ function update(dt){
    domainCinematic.className="show";
    if(Math.random()<dt*9)spawnDomainCharge();
   }else if(t<2.35){
-   if(t>=2.02&&!domainMudraStarted)startDomainMudra();
+   if(t>=2.05&&!domainMudraStarted)startDomainMudra();
    updateMudraPose(dt,0);
    domainCinematic.className="show reveal";
    if(Math.random()<dt*12)spawnDomainCharge();
-  }else if(t<4.85){
+  }else if(t<5.2){
    if(!domainMudraStarted)startDomainMudra();
-   updateMudraPose(dt,THREE.MathUtils.clamp((t-2.35)/.65,0,1));
+   updateMudraPose(dt,THREE.MathUtils.clamp((t-2.35)/.8,0,1));
    domainCinematic.className="show hands charge";
-  }else if(t<5.65){
+  }else if(t<6.05){
    if(!domainActive){
-    domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;
+    domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.rotation.y=player.rotation.y;domainGroup.visible=true;
+    domainBurstShell.visible=true;domainBurstShell.scale.setScalar(.001);
     setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.35);
     cinematicImpact(2.35);playDomainImpact();speedLineTime=1.25;shake=Math.max(shake,1.75);
     spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,64,9);
    }
    updateMudraPose(dt,1);
    domainCinematic.className="show activate";
+   const burst=THREE.MathUtils.clamp((t-5.2)/.85,0,1);
+   domainBurstShell.scale.setScalar(.5+burst*72);
+   domainBurstShell.material.opacity=(1-burst)*.82;
    if(Math.random()<dt*4)spawnDomainWave();
-  }else if(t<8.05){
+  }else if(t<10.25){
    updateMudraPose(dt,1);
    domainCinematic.className="show expand";
-   if(Math.random()<dt*2.5)spawnDomainCharge();
-  }else if(t<9.35){
+   domainBurstShell.visible=false;
+   if(Math.random()<dt*1.7)spawnDomainCharge();
+  }else if(t<11.55){
    updateMudraPose(dt,0);
    if(domainActive){domainActive=false;domainTarget=0;setDomainEnvironment(false);cinematicImpact(1.35);spawnDomainWave();}
    domainCinematic.className="show";
+   domainBurstShell.visible=false;
   }else{
    domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);
+   domainBurstShell.visible=false;
    updateMudraPose(dt,0);domainCinematic.className="";
    if(mudraAction)mudraAction.fadeOut(.22);
    if(modelReady&&idleAction)switchAnimation(idleAction);
@@ -1688,8 +1820,15 @@ function update(dt){
  domainCore.scale.setScalar(1+Math.sin(performance.now()*.0022)*.12);
  domainCoreShell.position.copy(domainCore.position);
  domainCoreShell.rotation.y+=dt*.22;
- domainCoreShell.material.opacity=.58*domainTransition;
- domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.18:.22);ring.material.opacity=.68*domainTransition;});
+ domainCoreShell.material.opacity=.48*domainTransition;
+ domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.18:.22);ring.material.opacity=.62*domainTransition;});
+ domainArchive.rotation.z+=dt*.035;domainArchive.rotation.y+=dt*.012;
+ archiveRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.045:.032);ring.rotation.x+=dt*(i%2?.012:-.009);ring.material.opacity=(.72+(i%2)*.16)*domainTransition;});
+ archiveSpokes.material.opacity=.68*domainTransition;
+ archiveRibbons.forEach((ribbon,i)=>{ribbon.rotation.z+=dt*(i%2?-.12:.095);ribbon.material.opacity=.62*domainTransition;});
+ archiveParticles.material.opacity=.92*domainTransition;
+ domainShardCloud.rotation.y+=dt*.035;domainShardCloud.rotation.x+=dt*.009;
+ domainShardCloud.material.opacity=.72*domainTransition;
  domainRays.material.opacity=(.28+Math.sin(performance.now()*.0015)*.18)*domainTransition;
  domainInfo.rotation.y+=dt*.22;domainInfo.rotation.x+=dt*.055;domainInfo.material.opacity=.95*domainTransition;
  domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.3:.25);ring.material.opacity=.68*domainTransition;});
@@ -1791,13 +1930,17 @@ function update(dt){
    distance=THREE.MathUtils.lerp(3.7,1.05,k);height=2.18;lookHeight=2.16;sideOffset=.42*(1-k);
   }else if(t<2.35){
    distance=.78;height=2.20;lookHeight=2.18;sideOffset=.10;
-  }else if(t<4.85){
-   const k=THREE.MathUtils.clamp((t-2.35)/2.5,0,1);
-   distance=THREE.MathUtils.lerp(1.05,3.55,k);height=THREE.MathUtils.lerp(2.12,1.92,k);
-   lookHeight=THREE.MathUtils.lerp(2.05,1.38,k);sideOffset=.12+Math.sin(k*Math.PI)*.28;
+  }else if(t<5.2){
+   const k=THREE.MathUtils.clamp((t-2.35)/2.85,0,1);
+   distance=THREE.MathUtils.lerp(1.05,3.25,k);height=THREE.MathUtils.lerp(2.12,2.0,k);
+   lookHeight=THREE.MathUtils.lerp(2.05,1.42,k);sideOffset=.12+Math.sin(k*Math.PI)*.32;
+  }else if(t<6.05){
+   const k=THREE.MathUtils.clamp((t-5.2)/.85,0,1);
+   distance=THREE.MathUtils.lerp(3.25,5.25,k);height=THREE.MathUtils.lerp(2.0,2.75,k);
+   lookHeight=THREE.MathUtils.lerp(1.42,1.35,k);sideOffset=.45;
   }else{
-   const orbit=(t-4.85)*.16;
-   distance=4.7;height=2.55;lookHeight=1.28;sideOffset=Math.sin(orbit)*.65;
+   const orbit=(t-6.05)*.19;
+   distance=5.25;height=2.75;lookHeight=1.35;sideOffset=Math.sin(orbit)*.82;
   }
   const cinematicPos=player.position.clone().addScaledVector(forward,distance).addScaledVector(right,sideOffset);
   cinematicPos.y=player.position.y+height;
@@ -2024,7 +2167,7 @@ function update(dt){
  speedLineTime=Math.max(0,speedLineTime-dt);
  cinemaFlash.style.opacity=impactTime>0?Math.min(.82,impactTime*7*impactStrength):0;
  speedLines.style.opacity=Math.min(.48,speedLineTime*1.3);
- const targetFov=domainSequence?(domainSequenceTime<2.35?28:domainSequenceTime<4.85?43:56):65-cinematicZoom*28;
+ const targetFov=domainSequence?(domainSequenceTime<2.35?29:domainSequenceTime<5.2?42:domainSequenceTime<6.05?61:54):65-cinematicZoom*28;
  camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,domainSequence?7:9,dt);
  camera.updateProjectionMatrix();
 
