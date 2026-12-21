@@ -492,16 +492,17 @@ function prepareMudraRig(root){
  // Stylized two-hand seal: arms rise and fold toward the center of the chest.
  // The supplied rig has no finger joints, so the palms meet as a compact seal.
  const targets={
-  LeftShoulder:new THREE.Euler(-.12,0,.12),
-  LeftUpperArm:new THREE.Euler(-.48,-.18,-.82),
-  LeftLowerArm:new THREE.Euler(.12,.12,1.55),
-  LeftHand:new THREE.Euler(-.15,0,.22),
-  RightShoulder:new THREE.Euler(-.12,0,-.12),
-  RightUpperArm:new THREE.Euler(-.48,.18,.82),
-  RightLowerArm:new THREE.Euler(.12,-.12,-1.55),
-  RightHand:new THREE.Euler(-.15,0,-.22),
-  UpperChest:new THREE.Euler(-.06,0,0),
-  Neck:new THREE.Euler(.04,0,0)
+  // Local-space pose offsets tuned to lift the forearms toward the face.
+  LeftShoulder:new THREE.Euler(-.18,0,.04),
+  LeftUpperArm:new THREE.Euler(-.22,.08,-1.18),
+  LeftLowerArm:new THREE.Euler(.08,.04,1.42),
+  LeftHand:new THREE.Euler(-.22,.06,.12),
+  RightShoulder:new THREE.Euler(-.18,0,-.04),
+  RightUpperArm:new THREE.Euler(-.22,-.08,1.18),
+  RightLowerArm:new THREE.Euler(.08,-.04,-1.42),
+  RightHand:new THREE.Euler(-.22,-.06,-.12),
+  UpperChest:new THREE.Euler(-.10,0,0),
+  Neck:new THREE.Euler(.08,0,0)
  };
  for(const [name,euler] of Object.entries(targets)){
   if(mudraBones[name]){
@@ -1389,7 +1390,7 @@ function toggleDomain(){
  domainSequence=true;domainSequenceTime=0;domainCooldown=12;
  domainActive=false;domainTarget=0;domainElapsed=0;
  mudraPoseWeight=0;
- cinematicZoom=Math.max(cinematicZoom,1.15);
+ cinematicZoom=Math.max(cinematicZoom,2.1);
  domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
  domainCinematic.className="show charge";
  document.getElementById("domain").textContent="EXPANDING...";
@@ -1738,24 +1739,18 @@ function update(dt){
 
  /* CAMERA - CLOSER THIRD PERSON */
 
+ const cinematicCloseup=domainSequence;
+ const cameraDistance=cinematicCloseup?1.05:3.6;
+ const cameraHeight=cinematicCloseup?2.05:2.8;
  const behind=new THREE.Vector3(
-  -Math.sin(player.rotation.y)*3.6,
-  2.8,
-  -Math.cos(player.rotation.y)*3.6
+  -Math.sin(player.rotation.y)*cameraDistance,
+  cameraHeight,
+  -Math.cos(player.rotation.y)*cameraDistance
  );
-
  const target=player.position.clone().add(behind);
-
- camera.position.lerp(
-  target,
-  1-Math.exp(-7*dt)
- );
-
- camera.lookAt(
-  player.position.x,
-  player.position.y+1.5,
-  player.position.z
- );
+ const lookHeight=cinematicCloseup?2.05:1.5;
+ camera.position.lerp(target,1-Math.exp(-(cinematicCloseup?5.5:7)*dt));
+ camera.lookAt(player.position.x,player.position.y+lookHeight,player.position.z);
 
  /* PROJECTILES */
 
@@ -1970,7 +1965,7 @@ function update(dt){
  speedLineTime=Math.max(0,speedLineTime-dt);
  cinemaFlash.style.opacity=impactTime>0?Math.min(.82,impactTime*7*impactStrength):0;
  speedLines.style.opacity=Math.min(.48,speedLineTime*1.3);
- camera.fov=THREE.MathUtils.damp(camera.fov,65-cinematicZoom*28,9,dt);
+ camera.fov=THREE.MathUtils.damp(camera.fov,domainSequence?34:65-cinematicZoom*28,domainSequence?6:9,dt);
  camera.updateProjectionMatrix();
 
  /* CAMERA SHAKE */
