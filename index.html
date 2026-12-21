@@ -474,6 +474,7 @@ let walkAction=null;
 let currentAction=null;
 let punchAction=null;
 let kickAction=null;
+let mudraAction=null;
 let isAttacking=false;
 let animationReady={idle:false,walk:false,punch:false,kick:false};
 let mudraBones=null;
@@ -481,28 +482,29 @@ let mudraPoseWeight=0;
 const mudraBaseRotations=new Map();
 const mudraTargetRotations=new Map();
 function prepareMudraRig(root){
- const names=["LeftShoulder","LeftUpperArm","LeftLowerArm","LeftHand","RightShoulder","RightUpperArm","RightLowerArm","RightHand","UpperChest","Neck"];
+ const names=["LeftShoulder","LeftUpperArm","LeftLowerArm","LeftHand","RightShoulder","RightUpperArm","RightLowerArm","RightHand","Spine","Neck","Head"];
  mudraBones={};
+ mudraBaseRotations.clear();
+ mudraTargetRotations.clear();
  root.traverse(obj=>{
   if(names.includes(obj.name)){
    mudraBones[obj.name]=obj;
    mudraBaseRotations.set(obj.name,obj.quaternion.clone());
   }
  });
- // Stylized two-hand seal: arms rise and fold toward the center of the chest.
- // The supplied rig has no finger joints, so the palms meet as a compact seal.
+ // Both forearms rise toward the face and fold inward; the GLB Mudra clip flexes the finger joints.
  const targets={
-  // Local-space pose offsets tuned to lift the forearms toward the face.
-  LeftShoulder:new THREE.Euler(-.18,0,.04),
-  LeftUpperArm:new THREE.Euler(-.22,.08,-1.18),
-  LeftLowerArm:new THREE.Euler(.08,.04,1.42),
-  LeftHand:new THREE.Euler(-.22,.06,.12),
-  RightShoulder:new THREE.Euler(-.18,0,-.04),
-  RightUpperArm:new THREE.Euler(-.22,-.08,1.18),
-  RightLowerArm:new THREE.Euler(.08,-.04,-1.42),
-  RightHand:new THREE.Euler(-.22,-.06,-.12),
-  UpperChest:new THREE.Euler(-.10,0,0),
-  Neck:new THREE.Euler(.08,0,0)
+  LeftShoulder:new THREE.Euler(-.08,0,.03),
+  LeftUpperArm:new THREE.Euler(-1.45,0,.66),
+  LeftLowerArm:new THREE.Euler(-1.4,0,.05),
+  LeftHand:new THREE.Euler(.15,1.2,0),
+  RightShoulder:new THREE.Euler(-.08,0,-.03),
+  RightUpperArm:new THREE.Euler(-1.45,0,-.66),
+  RightLowerArm:new THREE.Euler(-1.4,0,-.05),
+  RightHand:new THREE.Euler(.15,-1.2,0),
+  Spine:new THREE.Euler(-.08,0,0),
+  Neck:new THREE.Euler(.04,0,0),
+  Head:new THREE.Euler(0,0,0)
  };
  for(const [name,euler] of Object.entries(targets)){
   if(mudraBones[name]){
@@ -522,6 +524,7 @@ function updateMudraPose(dt,target){
   else bone.quaternion.copy(base);
  }
 }
+
 function refreshAnimationStatus(){
  const ready=Object.values(animationReady).filter(Boolean).length;
  document.getElementById("animationStatus").textContent=ready===4
@@ -571,162 +574,80 @@ function playCombatAnimation(action){
 }
 
 function loadAnimations(){
-
  const loader=new GLTFLoader();
-
- loader.load(
-  "./gojo-satoru-idle.glb",
-
-  function(idleGLTF){
-
-   gojoModel=idleGLTF.scene;
-
-   const box=new THREE.Box3().setFromObject(gojoModel);
-   const size=box.getSize(new THREE.Vector3());
-   const center=box.getCenter(new THREE.Vector3());
-
-   if(size.y<=0){
-    document.getElementById("loading").textContent="INVALID MODEL SIZE";
-    return;
-   }
-
-   const scale=2.5/size.y;
-   gojoModel.scale.setScalar(scale);
-
-   gojoModel.position.set(
-    -center.x*scale,
-    -box.min.y*scale,
-    -center.z*scale
-   );
-
-   gojoModel.traverse(obj=>{
-
-    if(obj.isMesh){
-
-     obj.castShadow=true;
-     obj.receiveShadow=true;
-
-     if(obj.material){
-
-      const materials=Array.isArray(obj.material)
-       ?obj.material:[obj.material];
-
-      materials.forEach(mat=>{
-       mat.side=THREE.DoubleSide;
-      });
-     }
-    }
-   });
-
-   gojoVisual.rotation.y=MODEL_ROTATION;
-   gojoVisual.add(gojoModel);
-
-   mixer=new THREE.AnimationMixer(gojoModel);
-   prepareMudraRig(gojoModel);
-
-   mixer.addEventListener("finished",event=>{
-    if(event.action===punchAction||event.action===kickAction){
-     event.action.fadeOut(.12);
-     isAttacking=false;
-     if(currentAction===event.action)currentAction=null;
-    }
-   });
-   animationReady.idle=!!(idleGLTF.animations&&idleGLTF.animations.length);
-   refreshAnimationStatus();
-
-   loader.load("./gojo-satoru-punch-2.glb",gltf=>{
-    if(gltf.animations&&gltf.animations.length){
-     punchAction=mixer.clipAction(gltf.animations[0]);
-     punchAction.setLoop(THREE.LoopOnce,1);
-     punchAction.clampWhenFinished=true;
-     animationReady.punch=true;
-     refreshAnimationStatus();
-     console.log("PUNCH ANIMATION LOADED",gltf.animations[0].name);
-    }else{console.warn("Punch GLB contains no animation clips");}
-   },undefined,error=>{console.error("Punch animation load error:",error);refreshAnimationStatus();});
-
-   loader.load("./gojo-satoru-roundhouse-kick.glb",gltf=>{
-    if(gltf.animations&&gltf.animations.length){
-     kickAction=mixer.clipAction(gltf.animations[0]);
-     kickAction.setLoop(THREE.LoopOnce,1);
-     kickAction.clampWhenFinished=true;
-     animationReady.kick=true;
-     refreshAnimationStatus();
-     console.log("KICK ANIMATION LOADED",gltf.animations[0].name);
-    }else{console.warn("Kick GLB contains no animation clips");}
-   },undefined,error=>{console.error("Kick animation load error:",error);refreshAnimationStatus();});
-
-   const idleClip=
-    idleGLTF.animations.find(a=>
-     a.name.toLowerCase().includes("idle")
-    ) || idleGLTF.animations[0];
-
-   if(idleClip){
-
-    idleAction=mixer.clipAction(idleClip);
-    idleAction.setLoop(THREE.LoopRepeat,Infinity);
-    idleAction.play();
-    currentAction=idleAction;
-    animationReady.idle=true;
-    refreshAnimationStatus();
-   }
-
-   document.getElementById("loading").textContent=
-    "LOADING WALK ANIMATION...";
-
-   loader.load(
-    "./gojo-satoru-walk.glb",
-
-    function(walkGLTF){
-
-     const walkClip=
-      walkGLTF.animations.find(a=>
-       a.name.toLowerCase().includes("walk")
-      ) || walkGLTF.animations[0];
-
-     if(walkClip){
-
-      walkAction=mixer.clipAction(walkClip);
-      walkAction.setLoop(THREE.LoopRepeat,Infinity);
-      animationReady.walk=true;
-      refreshAnimationStatus();
-
-      console.log("WALK ANIMATION LOADED",walkClip.name);
-
-     }else{
-
-      animationReady.walk=false;
-      refreshAnimationStatus();
-     }
-
-     modelReady=true;
-     document.getElementById("loading").style.display="none";
-
-    },
-
-    undefined,
-
-    function(error){
-
-     console.error("Walk GLB loading error:",error);
-
-     modelReady=true;
-     document.getElementById("loading").style.display="none";
-     refreshAnimationStatus();
-    }
-   );
-  },
-
-  undefined,
-
-  function(error){
-
-   document.getElementById("loading").textContent=
-    "MODEL LOAD ERROR - CHECK IDLE GLB";
-
-   console.error("Idle GLB loading error:",error);
+ loader.load("./gojo-custom.glb",function(gltf){
+  gojoModel=gltf.scene;
+  const box=new THREE.Box3().setFromObject(gojoModel);
+  const size=box.getSize(new THREE.Vector3());
+  const center=box.getCenter(new THREE.Vector3());
+  if(!Number.isFinite(size.y)||size.y<=0){
+   document.getElementById("loading").textContent="INVALID CUSTOM MODEL";
+   return;
   }
- );
+  const scale=2.5/size.y;
+  gojoModel.scale.setScalar(scale);
+  gojoModel.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
+  gojoModel.traverse(obj=>{
+   if(obj.isMesh){
+    obj.castShadow=true;
+    obj.receiveShadow=true;
+    if(obj.material){
+     const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+     materials.forEach(mat=>{mat.side=THREE.DoubleSide;});
+    }
+   }
+  });
+  gojoVisual.rotation.y=MODEL_ROTATION;
+  gojoVisual.add(gojoModel);
+  mixer=new THREE.AnimationMixer(gojoModel);
+  prepareMudraRig(gojoModel);
+  const clip=name=>gltf.animations.find(a=>a.name.toLowerCase()===name.toLowerCase());
+  const idleClip=clip("Idle"),walkClip=clip("Walk"),punchClip=clip("Punch"),kickClip=clip("Kick"),mudraClip=clip("Mudra");
+  if(idleClip){
+   idleAction=mixer.clipAction(idleClip);
+   idleAction.setLoop(THREE.LoopRepeat,Infinity);
+   idleAction.play();
+   currentAction=idleAction;
+   animationReady.idle=true;
+  }
+  if(walkClip){
+   walkAction=mixer.clipAction(walkClip);
+   walkAction.setLoop(THREE.LoopRepeat,Infinity);
+   animationReady.walk=true;
+  }
+  if(punchClip){
+   punchAction=mixer.clipAction(punchClip);
+   punchAction.setLoop(THREE.LoopOnce,1);
+   punchAction.clampWhenFinished=true;
+   animationReady.punch=true;
+  }
+  if(kickClip){
+   kickAction=mixer.clipAction(kickClip);
+   kickAction.setLoop(THREE.LoopOnce,1);
+   kickAction.clampWhenFinished=true;
+   animationReady.kick=true;
+  }
+  if(mudraClip){
+   mudraAction=mixer.clipAction(mudraClip);
+   mudraAction.setLoop(THREE.LoopOnce,1);
+   mudraAction.clampWhenFinished=true;
+  }
+  mixer.addEventListener("finished",event=>{
+   if(event.action===punchAction||event.action===kickAction){
+    event.action.fadeOut(.12);
+    isAttacking=false;
+    if(currentAction===event.action)currentAction=null;
+   }
+  });
+  modelReady=true;
+  refreshAnimationStatus();
+  document.getElementById("loading").style.display="none";
+  console.log("CUSTOM GOJO GLB LOADED",gltf.animations.map(a=>a.name));
+ },undefined,error=>{
+  document.getElementById("loading").textContent="CUSTOM GLB LOAD ERROR";
+  console.error("Custom GLB loading error:",error);
+  refreshAnimationStatus();
+ });
 }
 
 loadAnimations();
@@ -1390,6 +1311,12 @@ function toggleDomain(){
  domainSequence=true;domainSequenceTime=0;domainCooldown=12;
  domainActive=false;domainTarget=0;domainElapsed=0;
  mudraPoseWeight=0;
+ if(currentAction){currentAction.fadeOut(.1);currentAction=null;}
+ if(mudraAction){
+  mudraAction.stop();mudraAction.reset();mudraAction.setLoop(THREE.LoopOnce,1);
+  mudraAction.clampWhenFinished=true;mudraAction.setEffectiveTimeScale(1);
+  mudraAction.setEffectiveWeight(1);mudraAction.fadeIn(.12);mudraAction.play();
+ }
  cinematicZoom=Math.max(cinematicZoom,2.1);
  domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
  domainCinematic.className="show charge";
@@ -1629,6 +1556,8 @@ function update(dt){
    domainCinematic.className="show";
   }else{
    domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);updateMudraPose(dt,0);domainCinematic.className="";
+   if(mudraAction)mudraAction.fadeOut(.15);
+   if(modelReady&&idleAction)switchAnimation(idleAction);
    document.getElementById("domain").textContent="DOMAIN [Q]";
   }
  }
@@ -1697,13 +1626,13 @@ function update(dt){
   player.position.z+=
    (-move.x*sin+move.z*cos)*speed*dt;
 
-  if(!isAttacking&&modelReady&&walkAction&&mudraPoseWeight<.05){
+  if(!domainSequence&&!isAttacking&&modelReady&&walkAction&&mudraPoseWeight<.05){
    switchAnimation(walkAction);
   }
 
  }else{
 
-  if(!isAttacking&&modelReady&&idleAction&&mudraPoseWeight<.05){
+  if(!domainSequence&&!isAttacking&&modelReady&&idleAction&&mudraPoseWeight<.05){
    switchAnimation(idleAction);
   }
  }
