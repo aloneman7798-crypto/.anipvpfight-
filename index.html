@@ -134,6 +134,22 @@ button{
 #blue{border-color:#65caff;box-shadow:0 0 14px #168bff;}
 #red{border-color:#ff7777;box-shadow:0 0 14px #e21c3d;}
 #domain{border-color:#e2c7ff;box-shadow:0 0 16px #b58aff;background:linear-gradient(135deg,#302052,#11142e);}
+#domainCinematic{
+ position:fixed;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;
+ flex-direction:column;gap:12px;pointer-events:none;opacity:0;visibility:hidden;
+ background:radial-gradient(circle at center,rgba(18,36,82,.08),rgba(2,5,20,.65));
+ transition:opacity .25s ease;
+}
+#domainCinematic.show{opacity:1;visibility:visible;}
+#domainJapanese{font-family:serif;font-size:clamp(34px,9vw,76px);font-weight:900;letter-spacing:.18em;color:#e7f7ff;
+ text-shadow:0 0 8px #fff,0 0 22px #64bfff,0 0 48px #547bff;opacity:0;transform:scale(.7);transition:all .45s ease;}
+#domainEnglish{font-family:Arial,sans-serif;font-size:clamp(25px,7vw,62px);font-weight:900;letter-spacing:.16em;color:#e9f5ff;
+ text-align:center;text-shadow:0 0 8px #fff,0 0 22px #6abaff,0 0 48px #3b55ff;opacity:0;transform:translateY(16px) skewX(-8deg);transition:all .35s ease;}
+#domainCinematic.charge #domainJapanese,#domainCinematic.activate #domainEnglish{opacity:1;transform:scale(1) translateY(0);}
+#domainCinematic.activate #domainEnglish{animation:domainGlitch .18s steps(2,end) 4;}
+#domainSubtitle{font-size:11px;letter-spacing:.35em;color:#b8d7ff;text-shadow:0 0 12px #559dff;opacity:0;}
+#domainCinematic.charge #domainSubtitle,#domainCinematic.expand #domainSubtitle{opacity:.9;}
+@keyframes domainGlitch{0%{text-shadow:3px 0 #fff,-3px 0 #6af;transform:translateX(2px)}100%{text-shadow:0 0 18px #fff;transform:translateX(0)}}
 #dodge{border-color:#d6d6ff;}
 
 #attack{width:88px;height:48px;padding:0 8px;font-size:13px;background:linear-gradient(135deg,#54206f,#210b38);border:1px solid #f0caff;box-shadow:0 0 16px #b34cff;}
@@ -236,6 +252,7 @@ button{
 <div id="crosshair"></div>
 <div id="speedLines"></div>
 <div id="cinemaFlash"></div>
+<div id="domainCinematic"><div id="domainJapanese">領域展開</div><div id="domainEnglish">UNLIMITED VOID</div><div id="domainSubtitle">INFINITE INFORMATION</div></div>
 
 <div id="controls">
  <div id="pad">
@@ -358,6 +375,32 @@ const domainStars=new THREE.Points(starGeometry,new THREE.PointsMaterial({color:
 domainGroup.add(domainStars);
 const domainLight=new THREE.PointLight(0x687dff,0,85);
 scene.add(domainLight);
+const domainRayPositions=[];
+for(let i=0;i<96;i++){
+ const a=i/96*Math.PI*2;
+ const y=-.85+Math.random()*1.7;
+ const r=Math.sqrt(1-y*y);
+ domainRayPositions.push(0,0,0,Math.cos(a)*r*63,y*63,Math.sin(a)*r*63);
+}
+const domainRayGeometry=new THREE.BufferGeometry();
+domainRayGeometry.setAttribute("position",new THREE.Float32BufferAttribute(domainRayPositions,3));
+const domainRays=new THREE.LineSegments(domainRayGeometry,new THREE.LineBasicMaterial({color:0x9bcfff,transparent:true,opacity:.32,depthWrite:false}));
+domainGroup.add(domainRays);
+const infoPositions=[];
+for(let i=0;i<420;i++){
+ const a=Math.random()*Math.PI*2;
+ const r=5+Math.random()*54;
+ infoPositions.push(Math.cos(a)*r,(Math.random()-.5)*36,Math.sin(a)*r);
+}
+const infoGeometry=new THREE.BufferGeometry();
+infoGeometry.setAttribute("position",new THREE.Float32BufferAttribute(infoPositions,3));
+const domainInfo=new THREE.Points(infoGeometry,new THREE.PointsMaterial({color:0xa9d9ff,size:.11,transparent:true,opacity:.8,depthWrite:false}));
+domainGroup.add(domainInfo);
+const domainFloorRings=[];
+for(let i=0;i<4;i++){
+ const floorRing=new THREE.Mesh(new THREE.TorusGeometry(8+i*7,.025,4,96),new THREE.MeshBasicMaterial({color:i%2?0x668dff:0x9edfff,transparent:true,opacity:.0,depthWrite:false}));
+ floorRing.rotation.x=Math.PI/2;floorRing.position.y=.045+i*.006;domainGroup.add(floorRing);domainFloorRings.push(floorRing);
+}
 
 /* MATERIALS */
 
@@ -701,6 +744,11 @@ let domainActive=false;
 let domainTransition=0;
 let domainTarget=0;
 let domainElapsed=0;
+let domainSequence=false;
+let domainSequenceTime=0;
+let domainCooldown=0;
+const domainCinematic=document.getElementById("domainCinematic");
+let domainSoundContext=null;
 let impactTime=0;
 let impactStrength=0;
 let speedLineTime=0;
@@ -1191,26 +1239,41 @@ function meleeAttack(){
  shake=Math.max(shake,.32+comboStep*.08);
 }
 
-/* DOMAIN EXPANSION: UNLIMITED VOID */
-function toggleDomain(){
- if(!running)return;
- domainActive=!domainActive;
- domainTarget=domainActive?1:0;
- domainElapsed=0;
- domainGroup.visible=true;
- if(domainActive){
-  domainGroup.position.copy(player.position);
-  domainGroup.scale.setScalar(.015);
-  domainLight.position.copy(player.position);
-  shake=Math.max(shake,1.1);
-  const flash=new THREE.Mesh(new THREE.SphereGeometry(1,20,16),new THREE.MeshBasicMaterial({color:0xb8caff,transparent:true,opacity:.8,side:THREE.BackSide}));
-  flash.position.copy(player.position); flash.position.y=1;
-  flash.scale.setScalar(1);
-  addEffect(flash,.55,"flash");
-  document.getElementById("domain").textContent="CLOSE DOMAIN";
- }else{
-  document.getElementById("domain").textContent="DOMAIN";
+/* DOMAIN EXPANSION: 8-SECOND CINEMATIC ABILITY */
+function playDomainHum(){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!domainSoundContext)domainSoundContext=new AudioCtx();
+  if(domainSoundContext.state==="suspended")domainSoundContext.resume();
+  const ctx=domainSoundContext,now=ctx.currentTime;
+  const master=ctx.createGain();master.gain.setValueAtTime(.0001,now);master.gain.exponentialRampToValueAtTime(.035,now+.65);master.gain.setValueAtTime(.025,now+5.8);master.gain.exponentialRampToValueAtTime(.0001,now+7.8);master.connect(ctx.destination);
+  [55,82.4,110].forEach((hz,index)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type=index===1?"triangle":"sine";osc.frequency.setValueAtTime(hz,now);osc.frequency.linearRampToValueAtTime(hz*1.35,now+3);osc.frequency.linearRampToValueAtTime(hz*.9,now+7.5);gain.gain.value=index===0?.55:.18;osc.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+7.9);});
+ }catch(err){console.warn("Domain audio unavailable",err);}
+}
+function spawnDomainCharge(){
+ for(let i=0;i<42;i++){
+  const a=Math.random()*Math.PI*2,r=3+Math.random()*13;
+  const p=new THREE.Vector3(player.position.x+Math.cos(a)*r,.08,player.position.z+Math.sin(a)*r);
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(.035+Math.random()*.035,5,4),new THREE.MeshBasicMaterial({color:0x82cfff,transparent:true,opacity:.95}));
+  dot.position.copy(p);
+  const target=player.position.clone().add(new THREE.Vector3(0,1.2,0));
+  addEffect(dot,1.6,"domaincharge",{velocity:target.sub(p).multiplyScalar(.75+Math.random()*.5)});
  }
+}
+function spawnDomainWave(){
+ const wave=new THREE.Mesh(new THREE.TorusGeometry(.8,.09,8,72),new THREE.MeshBasicMaterial({color:0xd9f4ff,transparent:true,opacity:.95,depthWrite:false}));
+ wave.rotation.x=Math.PI/2;wave.position.set(player.position.x,.16,player.position.z);addEffect(wave,1.45,"domainwave");
+}
+function toggleDomain(){
+ if(!running||domainSequence||domainCooldown>0)return;
+ domainSequence=true;domainSequenceTime=0;domainCooldown=12;
+ domainActive=false;domainTarget=0;domainElapsed=0;
+ domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
+ domainCinematic.className="show charge";
+ document.getElementById("domain").textContent="EXPANDING...";
+ cinematicImpact(1.35);speedLineTime=.8;shake=Math.max(shake,.8);
+ spawnDomainCharge();playDomainHum();
 }
 
 /* INPUT */
@@ -1244,6 +1307,9 @@ window.addEventListener("keydown",e=>{
   meleeAttack();
  }
  if(e.key.toLowerCase()==="o"&&!e.repeat){
+  toggleDomain();
+ }
+ if(e.key.toLowerCase()==="q"&&!e.repeat){
   toggleDomain();
  }
 });
@@ -1419,9 +1485,29 @@ function update(dt){
  comboTimer=Math.max(0,comboTimer-dt);
  if(comboTimer<=0)comboStep=0;
 
+ /* DOMAIN CINEMATIC TIMELINE */
+ domainCooldown=Math.max(0,domainCooldown-dt);
+ if(domainSequence){
+  domainSequenceTime+=dt;
+  if(domainSequenceTime<1.5){
+   domainCinematic.className="show charge";
+   if(Math.random()<dt*12)spawnDomainCharge();
+  }else if(domainSequenceTime<3){
+   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;cinematicImpact(2.2);speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
+   domainCinematic.className="show activate";
+   if(Math.random()<dt*3)spawnDomainWave();
+  }else if(domainSequenceTime<6){
+   domainCinematic.className="show expand";
+  }else if(domainSequenceTime<8){
+   if(domainActive){domainActive=false;domainTarget=0;cinematicImpact(1.2);spawnDomainWave();}
+   domainCinematic.className="show";
+  }else{
+   domainSequence=false;domainActive=false;domainTarget=0;domainCinematic.className="";
+   document.getElementById("domain").textContent="DOMAIN [Q]";
+  }
+ }
  /* DOMAIN TRANSITION */
- const domainStep=Math.min(dt/.95,1);
- domainTransition=THREE.MathUtils.damp(domainTransition,domainTarget,4.2,dt);
+ domainTransition=THREE.MathUtils.damp(domainTransition,domainTarget,domainSequenceTime<3?2.8:4.2,dt);
  if(domainActive){
   domainElapsed+=dt;
   domainGroup.position.lerp(player.position,.018);
@@ -1432,6 +1518,9 @@ function update(dt){
  domainStars.material.opacity=.9*domainTransition;
  domainCore.material.opacity=(.55+Math.sin(performance.now()*.003)*.2)*domainTransition;
  domainRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.12:.16);ring.material.opacity=.55*domainTransition;});
+ domainRays.material.opacity=(.18+Math.sin(performance.now()*.0015)*.12)*domainTransition;
+ domainInfo.rotation.y+=dt*.16;domainInfo.rotation.x+=dt*.035;domainInfo.material.opacity=.82*domainTransition;
+ domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.22:.18);ring.material.opacity=.5*domainTransition;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
  scene.fog.near=THREE.MathUtils.lerp(25,9,domainTransition);
@@ -1640,6 +1729,16 @@ function update(dt){
    e.mesh.position.addScaledVector(e.velocity,dt);
    e.mesh.material.opacity=k;
    e.mesh.scale.multiplyScalar(1-dt*1.1);
+  }
+  if(e.kind==="domaincharge"){
+   e.mesh.position.addScaledVector(e.velocity,dt);
+   e.mesh.position.y+=dt*1.1;
+   e.mesh.material.opacity=k;
+   e.mesh.scale.multiplyScalar(1+dt*.5);
+  }
+  if(e.kind==="domainwave"){
+   e.mesh.scale.setScalar(1+(1-k)*34);
+   e.mesh.material.opacity=k;
   }
 
   if(e.kind==="debris"){
