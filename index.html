@@ -141,6 +141,12 @@ button{
  transition:opacity .25s ease;
 }
 #domainCinematic.show{opacity:1;visibility:visible;}
+#domainCinematic::before,#domainCinematic::after{content:"";position:absolute;inset:-35%;pointer-events:none;opacity:0;transition:opacity .5s ease;}
+#domainCinematic::before{background:repeating-radial-gradient(circle at center,transparent 0 7%,rgba(130,190,255,.12) 7.1% 7.25%,transparent 7.4% 14%);animation:voidPulse 7s linear infinite;}
+#domainCinematic::after{background:conic-gradient(from 0deg,transparent 0 8deg,rgba(180,220,255,.13) 8.5deg 9deg,transparent 9.5deg 24deg);mask-image:radial-gradient(circle,transparent 0 18%,#000 75%);animation:voidSpin 18s linear infinite;}
+#domainCinematic.expand::before,#domainCinematic.expand::after,#domainCinematic.activate::before{opacity:1;}
+@keyframes voidPulse{0%{transform:scale(.8) rotate(0)}100%{transform:scale(1.15) rotate(360deg)}}
+@keyframes voidSpin{to{transform:rotate(-360deg)}}
 #domainJapanese{font-family:serif;font-size:clamp(34px,9vw,76px);font-weight:900;letter-spacing:.18em;color:#e7f7ff;
  text-shadow:0 0 8px #fff,0 0 22px #64bfff,0 0 48px #547bff;opacity:0;transform:scale(.7);transition:all .45s ease;}
 #domainEnglish{font-family:Arial,sans-serif;font-size:clamp(25px,7vw,62px);font-weight:900;letter-spacing:.16em;color:#e9f5ff;
@@ -396,6 +402,16 @@ const infoGeometry=new THREE.BufferGeometry();
 infoGeometry.setAttribute("position",new THREE.Float32BufferAttribute(infoPositions,3));
 const domainInfo=new THREE.Points(infoGeometry,new THREE.PointsMaterial({color:0xa9d9ff,size:.11,transparent:true,opacity:.8,depthWrite:false}));
 domainGroup.add(domainInfo);
+const domainFloor=new THREE.Mesh(
+ new THREE.CircleGeometry(64,64),
+ new THREE.MeshBasicMaterial({color:0x07152e,transparent:true,opacity:.86,depthWrite:false,side:THREE.DoubleSide})
+);
+domainFloor.rotation.x=-Math.PI/2;domainFloor.position.y=.018;domainGroup.add(domainFloor);
+const domainFloorGlow=new THREE.Mesh(
+ new THREE.CircleGeometry(23,64),
+ new THREE.MeshBasicMaterial({color:0x3e91ff,transparent:true,opacity:.0,depthWrite:false,side:THREE.DoubleSide})
+);
+domainFloorGlow.rotation.x=-Math.PI/2;domainFloorGlow.position.y=.025;domainGroup.add(domainFloorGlow);
 const domainFloorRings=[];
 for(let i=0;i<4;i++){
  const floorRing=new THREE.Mesh(new THREE.TorusGeometry(8+i*7,.025,4,96),new THREE.MeshBasicMaterial({color:i%2?0x668dff:0x9edfff,transparent:true,opacity:.0,depthWrite:false}));
@@ -460,6 +476,51 @@ let punchAction=null;
 let kickAction=null;
 let isAttacking=false;
 let animationReady={idle:false,walk:false,punch:false,kick:false};
+let mudraBones=null;
+let mudraPoseWeight=0;
+const mudraBaseRotations=new Map();
+const mudraTargetRotations=new Map();
+function prepareMudraRig(root){
+ const names=["LeftShoulder","LeftUpperArm","LeftLowerArm","LeftHand","RightShoulder","RightUpperArm","RightLowerArm","RightHand","UpperChest","Neck"];
+ mudraBones={};
+ root.traverse(obj=>{
+  if(names.includes(obj.name)){
+   mudraBones[obj.name]=obj;
+   mudraBaseRotations.set(obj.name,obj.quaternion.clone());
+  }
+ });
+ // Stylized two-hand seal: arms rise and fold toward the center of the chest.
+ // The supplied rig has no finger joints, so the palms meet as a compact seal.
+ const targets={
+  LeftShoulder:new THREE.Euler(-.12,0,.12),
+  LeftUpperArm:new THREE.Euler(-.48,-.18,-.82),
+  LeftLowerArm:new THREE.Euler(.12,.12,1.55),
+  LeftHand:new THREE.Euler(-.15,0,.22),
+  RightShoulder:new THREE.Euler(-.12,0,-.12),
+  RightUpperArm:new THREE.Euler(-.48,.18,.82),
+  RightLowerArm:new THREE.Euler(.12,-.12,-1.55),
+  RightHand:new THREE.Euler(-.15,0,-.22),
+  UpperChest:new THREE.Euler(-.06,0,0),
+  Neck:new THREE.Euler(.04,0,0)
+ };
+ for(const [name,euler] of Object.entries(targets)){
+  if(mudraBones[name]){
+   const offset=new THREE.Quaternion().setFromEuler(euler);
+   mudraTargetRotations.set(name,mudraBaseRotations.get(name).clone().multiply(offset));
+  }
+ }
+}
+function updateMudraPose(dt,target){
+ const speed=target>mudraPoseWeight?7:5;
+ mudraPoseWeight=THREE.MathUtils.damp(mudraPoseWeight,target,speed,dt);
+ if(!mudraBones)return;
+ for(const [name,bone] of Object.entries(mudraBones)){
+  const base=mudraBaseRotations.get(name),pose=mudraTargetRotations.get(name);
+  if(!base)continue;
+  if(pose)bone.quaternion.copy(base).slerp(pose,mudraPoseWeight);
+  else bone.quaternion.copy(base);
+ }
+}
 function refreshAnimationStatus(){
  const ready=Object.values(animationReady).filter(Boolean).length;
  document.getElementById("animationStatus").textContent=ready===4
@@ -560,6 +621,7 @@ function loadAnimations(){
    gojoVisual.add(gojoModel);
 
    mixer=new THREE.AnimationMixer(gojoModel);
+   prepareMudraRig(gojoModel);
 
    mixer.addEventListener("finished",event=>{
     if(event.action===punchAction||event.action===kickAction){
@@ -780,6 +842,7 @@ let domainTarget=0;
 let domainElapsed=0;
 let domainSequence=false;
 let domainSequenceTime=0;
+let domainEnvironmentHidden=false;
 let domainCooldown=0;
 const domainCinematic=document.getElementById("domainCinematic");
 let domainSoundContext=null;
@@ -1299,10 +1362,21 @@ function spawnDomainWave(){
  const wave=new THREE.Mesh(new THREE.TorusGeometry(.8,.09,8,72),new THREE.MeshBasicMaterial({color:0xd9f4ff,transparent:true,opacity:.95,depthWrite:false}));
  wave.rotation.x=Math.PI/2;wave.position.set(player.position.x,.16,player.position.z);addEffect(wave,1.45,"domainwave");
 }
+function setDomainEnvironment(hidden){
+ if(domainEnvironmentHidden===hidden)return;
+ domainEnvironmentHidden=hidden;
+ trees.forEach(t=>{t.group.visible=!hidden;});
+ rocks.forEach(r=>{r.mesh.visible=!hidden;});
+ ground.visible=!hidden;
+ grid.visible=!hidden;
+ domainFloorGlow.material.opacity=hidden?.18:0;
+}
 function toggleDomain(){
  if(!running||domainSequence||domainCooldown>0)return;
  domainSequence=true;domainSequenceTime=0;domainCooldown=12;
  domainActive=false;domainTarget=0;domainElapsed=0;
+ mudraPoseWeight=0;
+ cinematicZoom=Math.max(cinematicZoom,1.15);
  domainGroup.position.copy(player.position);domainGroup.scale.setScalar(.001);domainGroup.visible=true;
  domainCinematic.className="show charge";
  document.getElementById("domain").textContent="EXPANDING...";
@@ -1524,19 +1598,23 @@ function update(dt){
  if(domainSequence){
   domainSequenceTime+=dt;
   if(domainSequenceTime<1.5){
+   updateMudraPose(dt,1);
    domainCinematic.className="show charge";
    if(Math.random()<dt*12)spawnDomainCharge();
   }else if(domainSequenceTime<3){
-   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;cinematicImpact(2.2);speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
+   updateMudraPose(dt,1);
+   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.1);cinematicImpact(2.2);speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
    domainCinematic.className="show activate";
    if(Math.random()<dt*3)spawnDomainWave();
   }else if(domainSequenceTime<6){
+   updateMudraPose(dt,1);
    domainCinematic.className="show expand";
   }else if(domainSequenceTime<8){
-   if(domainActive){domainActive=false;domainTarget=0;cinematicImpact(1.2);spawnDomainWave();}
+   updateMudraPose(dt,0);
+   if(domainActive){domainActive=false;domainTarget=0;setDomainEnvironment(false);cinematicImpact(1.2);spawnDomainWave();}
    domainCinematic.className="show";
   }else{
-   domainSequence=false;domainActive=false;domainTarget=0;domainCinematic.className="";
+   domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);updateMudraPose(dt,0);domainCinematic.className="";
    document.getElementById("domain").textContent="DOMAIN [Q]";
   }
  }
@@ -1551,6 +1629,8 @@ function update(dt){
  domainGroup.scale.setScalar(Math.max(.001,domainTransition));
  domainDome.material.opacity=.22*domainTransition;
  domainStars.material.opacity=.9*domainTransition;
+ domainFloorGlow.material.opacity=.2*domainTransition;
+ domainFloorGlow.scale.setScalar(1+Math.sin(performance.now()*.0018)*.12);
  domainCore.material.opacity=(.72+Math.sin(performance.now()*.003)*.22)*domainTransition;
  domainCore.scale.setScalar(1+Math.sin(performance.now()*.0022)*.12);
  domainCoreShell.position.copy(domainCore.position);
@@ -1601,13 +1681,13 @@ function update(dt){
   player.position.z+=
    (-move.x*sin+move.z*cos)*speed*dt;
 
-  if(!isAttacking&&modelReady&&walkAction){
+  if(!isAttacking&&modelReady&&walkAction&&mudraPoseWeight<.05){
    switchAnimation(walkAction);
   }
 
  }else{
 
-  if(!isAttacking&&modelReady&&idleAction){
+  if(!isAttacking&&modelReady&&idleAction&&mudraPoseWeight<.05){
    switchAnimation(idleAction);
   }
  }
