@@ -1,0 +1,39 @@
+name: Repair uploaded character rig
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/repair_rig.py"
+      - ".github/workflows/repair-rigged-character.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install rigging dependencies
+        run: python -m pip install numpy scipy
+      - name: Rebuild the uploaded model with standard glTF skin attributes
+        run: |
+          python scripts/repair_rig.py gojo-rigged.glb gojo-rigged.fixed.glb
+          mv gojo-rigged.fixed.glb gojo-rigged.glb
+      - name: Commit repaired character
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gojo-rigged.glb
+          if git diff --cached --quiet; then
+            echo "Rigged model is already up to date"
+            exit 0
+          fi
+          git commit -m "Fix uploaded character skinning for Three.js"
+          git push
