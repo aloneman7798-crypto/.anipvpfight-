@@ -1510,8 +1510,9 @@ function update(dt){
  domainTransition=THREE.MathUtils.damp(domainTransition,domainTarget,domainSequenceTime<3?2.8:4.2,dt);
  if(domainActive){
   domainElapsed+=dt;
-  domainGroup.position.lerp(player.position,.018);
+  domainGroup.position.lerp(player.position,1-Math.exp(-dt*2.8));
   domainGroup.rotation.y+=dt*.035;
+  domainStars.rotation.y+=dt*.025;
  }
  domainGroup.scale.setScalar(Math.max(.001,domainTransition));
  domainDome.material.opacity=.22*domainTransition;
