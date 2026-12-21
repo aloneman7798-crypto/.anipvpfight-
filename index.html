@@ -462,6 +462,16 @@ const leafMat=new THREE.MeshStandardMaterial({color:0x245b39});
 const player=new THREE.Group();
 scene.add(player);
 
+// Soft contact shadow keeps the feet visually anchored to the ground during movement.
+const contactShadow=new THREE.Mesh(
+ new THREE.CircleGeometry(.72,40),
+ new THREE.MeshBasicMaterial({color:0x05040a,transparent:true,opacity:.24,depthWrite:false})
+);
+contactShadow.rotation.x=-Math.PI/2;
+contactShadow.scale.set(1,.42,1);
+contactShadow.position.y=.014;
+scene.add(contactShadow);
+
 const gojoVisual=new THREE.Group();
 player.add(gojoVisual);
 
@@ -575,7 +585,7 @@ function playCombatAnimation(action){
 
 function loadAnimations(){
  const loader=new GLTFLoader();
- const modelSources=["./gojo-rigged.glb?v=3"];
+ const modelSources=["./gojo-rigged.glb?v=4"];
  function loadCandidate(candidateIndex){
   loader.load(modelSources[candidateIndex],function(gltf){
   gojoModel=gltf.scene;
@@ -589,7 +599,9 @@ function loadAnimations(){
   }
   const scale=2.5/size.y;
   gojoModel.scale.setScalar(scale);
-  gojoModel.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
+  // Sink the sole plane very slightly into the ground to remove the visible hover gap.
+  const soleContact=0.045;
+  gojoModel.position.set(-center.x*scale,-box.min.y*scale-soleContact,-center.z*scale);
   gojoModel.traverse(obj=>{
    if(obj.isMesh){
     obj.frustumCulled=false;
@@ -603,6 +615,10 @@ function loadAnimations(){
   });
   gojoVisual.rotation.y=MODEL_ROTATION;
   gojoVisual.add(gojoModel);
+  gojoModel.updateMatrixWorld(true);
+  let rigJointCount=0;
+  gojoModel.traverse(obj=>{if(obj.isBone)rigJointCount++;});
+  console.log("UPLOADED CHARACTER RIG",rigJointCount,"bones; animations:",gltf.animations.map(a=>a.name));
   mixer=new THREE.AnimationMixer(gojoModel);
   const clip=name=>gltf.animations.find(a=>a.name.toLowerCase()===name.toLowerCase());
   const idleClip=clip("Idle"),walkClip=clip("Walk"),punchClip=clip("Punch"),kickClip=clip("Kick"),mudraClip=clip("Mudra");
@@ -1673,6 +1689,9 @@ function update(dt){
  player.position.z=THREE.MathUtils.clamp(
   player.position.z,-85,85
  );
+ contactShadow.position.x=player.position.x;
+ contactShadow.position.z=player.position.z;
+ contactShadow.material.opacity=domainSequence ? .13 : .24;
 
  /* CAMERA - CLOSER THIRD PERSON */
 
