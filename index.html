@@ -154,6 +154,10 @@ button{
 #domainCinematic.charge #domainJapanese,#domainCinematic.activate #domainEnglish{opacity:1;transform:scale(1) translateY(0);}
 #domainCinematic.activate #domainEnglish{animation:domainGlitch .18s steps(2,end) 4;}
 #domainSubtitle{font-size:11px;letter-spacing:.35em;color:#b8d7ff;text-shadow:0 0 12px #559dff;opacity:0;}
+#domainCinematic.reveal{background:radial-gradient(circle at center,rgba(70,150,255,.16),rgba(2,5,20,.82));}
+#domainCinematic.hands{background:radial-gradient(circle at 50% 45%,rgba(65,110,220,.12),rgba(2,5,20,.72));}
+#domainCinematic.reveal #domainJapanese,#domainCinematic.hands #domainJapanese{opacity:.88;transform:scale(1);}
+#domainCinematic.hands #domainSubtitle{opacity:1;}
 #domainCinematic.charge #domainSubtitle,#domainCinematic.expand #domainSubtitle{opacity:.9;}
 @keyframes domainGlitch{0%{text-shadow:3px 0 #fff,-3px 0 #6af;transform:translateX(2px)}100%{text-shadow:0 0 18px #fff;transform:translateX(0)}}
 #dodge{border-color:#d6d6ff;}
@@ -354,7 +358,7 @@ domainGroup.visible=false;
 scene.add(domainGroup);
 let domainMudraStarted=false;
 const domainDome=new THREE.Mesh(
- new THREE.SphereGeometry(68,40,28),
+ new THREE.SphereGeometry(68,56,40),
  new THREE.MeshBasicMaterial({color:0x14295f,side:THREE.BackSide,transparent:true,opacity:.3,depthWrite:false})
 );
 domainGroup.add(domainDome);
@@ -375,7 +379,7 @@ for(let i=0;i<5;i++){
  domainGroup.add(ring); domainRings.push(ring);
 }
 const starPositions=[];
-for(let i=0;i<520;i++){
+for(let i=0;i<900;i++){
  const u=Math.random()*2-1, a=Math.random()*Math.PI*2;
  const r=18+Math.random()*45, q=Math.sqrt(1-u*u);
  starPositions.push(Math.cos(a)*q*r,u*r*.72,Math.sin(a)*q*r);
@@ -387,7 +391,7 @@ domainGroup.add(domainStars);
 const domainLight=new THREE.PointLight(0x687dff,0,85);
 scene.add(domainLight);
 const domainRayPositions=[];
-for(let i=0;i<96;i++){
+for(let i=0;i<160;i++){
  const a=i/96*Math.PI*2;
  const y=-.85+Math.random()*1.7;
  const r=Math.sqrt(1-y*y);
@@ -398,7 +402,7 @@ domainRayGeometry.setAttribute("position",new THREE.Float32BufferAttribute(domai
 const domainRays=new THREE.LineSegments(domainRayGeometry,new THREE.LineBasicMaterial({color:0x9bcfff,transparent:true,opacity:.32,depthWrite:false}));
 domainGroup.add(domainRays);
 const infoPositions=[];
-for(let i=0;i<420;i++){
+for(let i=0;i<820;i++){
  const a=Math.random()*Math.PI*2;
  const r=5+Math.random()*54;
  infoPositions.push(Math.cos(a)*r,(Math.random()-.5)*36,Math.sin(a)*r);
@@ -424,7 +428,7 @@ for(let i=0;i<8;i++){
 }
 // Layered cosmic shell: a luminous blue-white horizon surrounding the player.
 const domainHalo=new THREE.Mesh(
- new THREE.SphereGeometry(66,32,24),
+ new THREE.SphereGeometry(66,48,36),
  new THREE.MeshBasicMaterial({color:0x527dff,wireframe:true,transparent:true,opacity:.0,side:THREE.BackSide,depthWrite:false})
 );
 domainGroup.add(domainHalo);
@@ -439,7 +443,7 @@ for(let i=0;i<3;i++){
 }
 // A restrained spiral of luminous particles gives the void depth without heavy geometry.
 const nebulaPositions=[];
-for(let i=0;i<360;i++){
+for(let i=0;i<680;i++){
  const arm=i%3, t=Math.random()*Math.PI*2;
  const radius=7+Math.random()*49;
  const angle=t+arm*Math.PI*2/3+radius*.075;
@@ -549,9 +553,9 @@ function createCinematicFaceRig(headBone){
  headBone.add(cinematicEyes);
  cinematicEyes.visible=true;
 }
-function resetDomainFace(){
+function resetDomainFace(show=true){
  if(cinematicBlindfold){
-  cinematicBlindfold.visible=true;
+  cinematicBlindfold.visible=show;
   cinematicBlindfold.position.set(0,0,0);
   cinematicBlindfold.rotation.set(0,0,0);
   cinematicBlindfold.traverse(obj=>{if(obj.isMesh)obj.material.opacity=1;});
@@ -1662,7 +1666,7 @@ function update(dt){
    if(mudraAction)mudraAction.fadeOut(.22);
    if(modelReady&&idleAction)switchAnimation(idleAction);
    document.getElementById("domain").textContent="DOMAIN [Q]";
-   resetDomainFace();
+   resetDomainFace(false);
   }
  }
  if(!domainSequence&&mudraPoseWeight>.001)updateMudraPose(dt,0);
@@ -1675,7 +1679,7 @@ function update(dt){
   domainStars.rotation.y+=dt*.025;
  }
  domainGroup.scale.setScalar(Math.max(.001,domainTransition));
- domainDome.material.opacity=.22*domainTransition;
+ domainDome.material.opacity=.31*domainTransition;
  domainStars.material.opacity=.9*domainTransition;
  domainFloorGlow.material.opacity=.2*domainTransition;
  domainFloorGlow.scale.setScalar(1+Math.sin(performance.now()*.0018)*.12);
@@ -1688,7 +1692,7 @@ function update(dt){
  domainRays.material.opacity=(.28+Math.sin(performance.now()*.0015)*.18)*domainTransition;
  domainInfo.rotation.y+=dt*.22;domainInfo.rotation.x+=dt*.055;domainInfo.material.opacity=.95*domainTransition;
  domainFloorRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.3:.25);ring.material.opacity=.68*domainTransition;});
- domainHalo.rotation.y-=dt*.012;domainHalo.material.opacity=.13*domainTransition;
+ domainHalo.rotation.y-=dt*.012;domainHalo.material.opacity=.2*domainTransition;
  domainNebula.rotation.y+=dt*.035;domainNebula.rotation.z-=dt*.012;domainNebula.material.opacity=.9*domainTransition;
  domainVortex.rotation.y-=dt*.12;domainVortex.rotation.z+=dt*.035;domainVortex.material.opacity=.95*domainTransition;
  domainOuterRings.forEach((ring,i)=>{ring.rotation.x+=dt*(i%2?.025:-.018);ring.rotation.y+=dt*(i%2?-.035:.028);ring.material.opacity=.52*domainTransition;});
