@@ -1348,6 +1348,19 @@ function playDomainHum(){
   [55,82.4,110].forEach((hz,index)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type=index===1?"triangle":"sine";osc.frequency.setValueAtTime(hz,now);osc.frequency.linearRampToValueAtTime(hz*1.35,now+3);osc.frequency.linearRampToValueAtTime(hz*.9,now+7.5);gain.gain.value=index===0?.55:.18;osc.connect(gain);gain.connect(master);osc.start(now);osc.stop(now+7.9);});
  }catch(err){console.warn("Domain audio unavailable",err);}
 }
+function playDomainImpact(){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!domainSoundContext)domainSoundContext=new AudioCtx();
+  const ctx=domainSoundContext,now=ctx.currentTime;
+  const osc=ctx.createOscillator(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
+  osc.type="sine";osc.frequency.setValueAtTime(72,now);osc.frequency.exponentialRampToValueAtTime(27,now+.65);
+  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.22,now+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+.85);
+  filter.type="lowpass";filter.frequency.setValueAtTime(180,now);filter.frequency.exponentialRampToValueAtTime(65,now+.8);
+  osc.connect(filter);filter.connect(gain);gain.connect(ctx.destination);osc.start(now);osc.stop(now+.9);
+ }catch(err){console.warn("Domain impact audio unavailable",err);}
+}
 function spawnDomainCharge(){
  for(let i=0;i<42;i++){
   const a=Math.random()*Math.PI*2,r=3+Math.random()*13;
@@ -1369,7 +1382,7 @@ function setDomainEnvironment(hidden){
  rocks.forEach(r=>{r.mesh.visible=!hidden;});
  ground.visible=!hidden;
  grid.visible=!hidden;
- domainFloorGlow.material.opacity=hidden?.18:0;
+ domainFloorGlow.material.opacity=hidden ? 0.18 : 0;
 }
 function toggleDomain(){
  if(!running||domainSequence||domainCooldown>0)return;
@@ -1603,7 +1616,7 @@ function update(dt){
    if(Math.random()<dt*12)spawnDomainCharge();
   }else if(domainSequenceTime<3){
    updateMudraPose(dt,1);
-   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.1);cinematicImpact(2.2);speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
+   if(!domainActive){domainActive=true;domainTarget=1;domainGroup.position.copy(player.position);domainGroup.visible=true;setDomainEnvironment(true);cinematicZoom=Math.max(cinematicZoom,2.1);cinematicImpact(2.2);playDomainImpact();speedLineTime=1.1;shake=Math.max(shake,1.6);spawnDomainWave();emitSparks(player.position.clone().add(new THREE.Vector3(0,1,0)),0xc5eaff,38,7);}
    domainCinematic.className="show activate";
    if(Math.random()<dt*3)spawnDomainWave();
   }else if(domainSequenceTime<6){
@@ -1618,6 +1631,7 @@ function update(dt){
    document.getElementById("domain").textContent="DOMAIN [Q]";
   }
  }
+ if(!domainSequence&&mudraPoseWeight>.001)updateMudraPose(dt,0);
  /* DOMAIN TRANSITION */
  domainTransition=THREE.MathUtils.damp(domainTransition,domainTarget,domainSequenceTime<3?2.8:4.2,dt);
  if(domainActive){
