@@ -489,6 +489,8 @@ let isAttacking=false;
 let animationReady={idle:false,walk:false,punch:false,kick:false};
 let mudraBones=null;
 let mudraPoseWeight=0;
+const characterRigBones={};
+let rigMotionTime=0;
 const mudraBaseRotations=new Map();
 const mudraTargetRotations=new Map();
 function prepareMudraRig(root){
@@ -532,6 +534,34 @@ function updateMudraPose(dt,target){
   if(!base)continue;
   if(pose)bone.quaternion.copy(base).slerp(pose,mudraPoseWeight);
   else bone.quaternion.copy(base);
+ }
+}
+
+function updateRigSecondaryMotion(dt){
+ if(!modelReady||!running||isAttacking||domainSequence)return;
+ rigMotionTime+=dt;
+ const walking=currentAction===walkAction;
+ const phase=rigMotionTime*(walking?8.5:2.1);
+ const sin=Math.sin(phase),cos=Math.cos(phase);
+ const add=(name,x,y,z)=>{
+  const bone=characterRigBones[name];
+  if(!bone)return;
+  bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z)));
+ };
+ for(const side of [-1,1]){
+  const label=side<0?"Left":"Right";
+  const armPhase=phase+(side<0?0:Math.PI);
+  const swing=Math.sin(armPhase);
+  add(label+"Shoulder",.018*cos*(walking?1:0),.035*swing*(walking?1:.25),side*.018*cos);
+  add(label+"UpperArm",.025*cos,.055*swing*(walking?.9:.28),side*(.045+.035*swing*(walking?1:.45)));
+  add(label+"LowerArm",.035*Math.max(0,swing),.018*cos,side*(.025+.055*Math.max(0,swing)));
+  add(label+"Hand",.045*sin,.025*cos,side*.035*sin);
+  for(let finger=1;finger<=4;finger++){
+   add(label+"Finger"+finger,.035+.025*Math.sin(phase+finger*.45),0,side*.008*sin);
+   add(label+"Finger"+finger+"Mid",.045+.025*cos,0,0);
+  }
+  add(label+"Thumb",.035*sin,side*.025*cos,side*.02*sin);
+  add(label+"ThumbTip",.025*cos,0,0);
  }
 }
 
@@ -617,7 +647,9 @@ function loadAnimations(){
   gojoVisual.add(gojoModel);
   gojoModel.updateMatrixWorld(true);
   let rigJointCount=0;
-  gojoModel.traverse(obj=>{if(obj.isBone)rigJointCount++;});
+  gojoModel.traverse(obj=>{
+   if(obj.isBone){rigJointCount++;characterRigBones[obj.name]=obj;}
+  });
   console.log("UPLOADED CHARACTER RIG",rigJointCount,"bones; animations:",gltf.animations.map(a=>a.name));
   mixer=new THREE.AnimationMixer(gojoModel);
   const clip=name=>gltf.animations.find(a=>a.name.toLowerCase()===name.toLowerCase());
@@ -1660,6 +1692,8 @@ function update(dt){
    switchAnimation(idleAction);
   }
  }
+
+ updateRigSecondaryMotion(dt);
 
  if(dashTime>0){
   const step=Math.min(dt,dashTime);
