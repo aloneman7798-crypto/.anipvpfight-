@@ -527,13 +527,13 @@ function createCinematicFaceRig(headBone){
  cinematicBlindfold=new THREE.Group();
  cinematicBlindfold.name="CinematicBlindfold";
  const cloth=new THREE.MeshStandardMaterial({color:0x080b16,roughness:.96,metalness:0,transparent:true,opacity:1,side:THREE.DoubleSide});
- const band=new THREE.Mesh(new THREE.BoxGeometry(.19,.034,.022),cloth);
- band.position.set(0,-.018,.052);
+ const band=new THREE.Mesh(new THREE.BoxGeometry(.72,.12,.055),cloth);
+ band.position.set(0,-.055,.23);
  cinematicBlindfold.add(band);
- const strapL=new THREE.Mesh(new THREE.BoxGeometry(.045,.03,.02),cloth);
- strapL.position.set(-.092,-.015,.006);
- const strapR=new THREE.Mesh(new THREE.BoxGeometry(.045,.03,.02),cloth);
- strapR.position.set(.092,-.015,.006);
+ const strapL=new THREE.Mesh(new THREE.BoxGeometry(.12,.11,.05),cloth);
+ strapL.position.set(-.34,-.05,.10);
+ const strapR=new THREE.Mesh(new THREE.BoxGeometry(.12,.11,.05),cloth);
+ strapR.position.set(.34,-.05,.10);
  cinematicBlindfold.add(strapL,strapR);
  headBone.add(cinematicBlindfold);
  cinematicBlindfold.visible=false;
@@ -541,13 +541,13 @@ function createCinematicFaceRig(headBone){
  cinematicEyes.name="CinematicEyeReveal";
  const eyeMat=new THREE.MeshBasicMaterial({color:0x86dcff,transparent:true,opacity:0});
  for(const x of [-.028,.028]){
-  const eye=new THREE.Mesh(new THREE.SphereGeometry(.009,10,8),eyeMat.clone());
-  eye.position.set(x,-.018,.061);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,12,10),eyeMat.clone());
+  eye.position.set(x*3.6,-.055,.285);
   cinematicEyes.add(eye);
   cinematicEyeMaterials.push(eye.material);
  }
- const eyeGlow=new THREE.PointLight(0x70cfff,0,.42);
- eyeGlow.position.set(0,-.018,.075);
+ const eyeGlow=new THREE.PointLight(0x70cfff,0,.8);
+ eyeGlow.position.set(0,-.05,.32);
  cinematicEyes.add(eyeGlow);
  cinematicEyes.userData.glow=eyeGlow;
  headBone.add(cinematicEyes);
@@ -570,8 +570,8 @@ function updateDomainFace(time){
  if(!cinematicBlindfold||!cinematicEyes)return;
  const raw=THREE.MathUtils.clamp((time-1.12)/1.12,0,1);
  const reveal=raw*raw*(3-2*raw);
- cinematicBlindfold.position.set(-.13*reveal,.13*reveal,.035*reveal);
- cinematicBlindfold.rotation.set(.12*reveal,.45*reveal,-1.45*reveal);
+ cinematicBlindfold.position.set(-.43*reveal,.42*reveal,.10*reveal);
+ cinematicBlindfold.rotation.set(.18*reveal,.72*reveal,-1.7*reveal);
  cinematicBlindfold.traverse(obj=>{if(obj.isMesh)obj.material.opacity=1-reveal;});
  if(reveal>.98)cinematicBlindfold.visible=false;
  cinematicEyeMaterials.forEach(m=>m.opacity=reveal);
@@ -1635,6 +1635,7 @@ function update(dt){
    domainCinematic.className="show";
    if(Math.random()<dt*9)spawnDomainCharge();
   }else if(t<2.35){
+   if(t>=2.02&&!domainMudraStarted)startDomainMudra();
    updateMudraPose(dt,0);
    domainCinematic.className="show reveal";
    if(Math.random()<dt*12)spawnDomainCharge();
