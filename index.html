@@ -1123,7 +1123,7 @@ function firePurple(){
 
 function chargePurple(){
 
- if(charging)return;
+ if(domainSequence||charging)return;
 
  charging=true;
 
@@ -1185,7 +1185,7 @@ function chargePurple(){
 /* FANTASY MOVEMENT ABILITIES */
 
 function triggerDash(){
- if(!running||dashCooldown>0)return;
+ if(!running||domainSequence||dashCooldown>0)return;
  dashCooldown=1.1;
  dashTime=.18;
  dashDirection.set(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)).normalize();
@@ -1199,7 +1199,7 @@ function triggerDash(){
 }
 
 function energyBurst(){
- if(!running||burstCooldown>0)return;
+ if(!running||domainSequence||burstCooldown>0)return;
  burstCooldown=.9;
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
  const point=player.position.clone().addScaledVector(direction,2.7);
@@ -1209,7 +1209,7 @@ function energyBurst(){
 
 /* LAPSE BLUE: ATTRACT NEARBY ROCKS */
 function lapseBlue(){
- if(!running||blueCooldown>0)return;
+ if(!running||domainSequence||blueCooldown>0)return;
  blueCooldown=4.5;
  blueTime=1.25;
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
@@ -1232,7 +1232,7 @@ function lapseBlue(){
 
 /* REVERSAL RED: REPULSION BLAST */
 function reversalRed(){
- if(!running||redCooldown>0)return;
+ if(!running||domainSequence||redCooldown>0)return;
  redCooldown=3.8;
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
  const point=player.position.clone().addScaledVector(direction,3.2);
@@ -1275,7 +1275,7 @@ function reversalRed(){
 
 /* DODGE: QUICK DIRECTIONAL EVADE */
 function triggerDodge(){
- if(!running||dodgeCooldown>0)return;
+ if(!running||domainSequence||dodgeCooldown>0)return;
  dodgeCooldown=.85;
  dodgeTime=.16;
  let forward=0,side=0;
@@ -1296,7 +1296,7 @@ function triggerDodge(){
 
 /* MELEE COMBAT */
 function meleeAttack(){
- if(!running||attackCooldown>0)return;
+ if(!running||domainSequence||attackCooldown>0)return;
  if(comboStep===2)cinematicImpact(.9);
  if(comboStep===0)cinematicImpact(.55);
  speedLineTime=.22;
@@ -1678,6 +1678,7 @@ function update(dt){
  if(keys.a||keys.arrowleft||pressed.left)side-=1;
  if(keys.d||keys.arrowright||pressed.right)side+=1;
 
+ if(domainSequence){forward=0;side=0;}
  const move=new THREE.Vector3(side,0,forward);
  const isMoving=move.lengthSq()>0;
 
