@@ -104,20 +104,25 @@ button{
 }
 
 #pad{
- display:grid;
- grid-template-columns:repeat(3,52px);
- grid-template-rows:repeat(3,48px);
- gap:4px;
+ position:relative;width:142px;height:142px;display:flex;align-items:center;justify-content:center;
+ border:1px solid rgba(202,157,255,.62);border-radius:50%;
+ background:radial-gradient(circle,#382052aa 0 34%,#160d28bb 68%,#090711cc 100%);
+ box-shadow:inset 0 0 24px #8b43c744,0 0 18px #8c26e855;
+ touch-action:none;user-select:none;-webkit-user-select:none;
 }
-
-.ctrl{
- width:52px;
- height:48px;
- padding:0;
- background:#25113dbb;
- border:1px solid #b66cff;
- font-size:21px;
- touch-action:none;
+#pad::before{
+ content:"";position:absolute;width:82px;height:82px;border:1px solid #a87bd477;border-radius:50%;
+ box-shadow:inset 0 0 12px #a87bd433;pointer-events:none;
+}
+#stick{
+ position:absolute;left:50%;top:50%;width:58px;height:58px;transform:translate(-50%,-50%);
+ border-radius:50%;border:2px solid #e4c4ff;
+ background:radial-gradient(circle at 35% 28%,#d7b4ff,#7135a5 58%,#2b1247);
+ box-shadow:0 0 18px #a54bff,inset 0 0 12px #f0d7ff88;
+ pointer-events:none;
+}
+#pad::after{
+ content:"";position:absolute;inset:8px;border:1px dashed #b88be544;border-radius:50%;pointer-events:none;
 }
 
 #actions{
@@ -230,14 +235,7 @@ button{
   bottom:8px;
   padding:0 15px;
  }
- #pad{
-  grid-template-columns:repeat(3,44px);
-  grid-template-rows:repeat(3,40px);
- }
- .ctrl{
-  width:44px;
-  height:40px;
- }
+ #pad{width:118px;height:118px}#stick{width:50px;height:50px}
  #purple{
   width:82px;
   height:82px;
@@ -274,13 +272,7 @@ button{
 <div id="domainCinematic"><div id="domainJapanese">領域展開</div><div id="domainEnglish">INFINITE ARCHIVE</div><div id="domainSubtitle">ALL THINGS · ONE MOMENT</div></div>
 
 <div id="controls">
- <div id="pad">
-  <div></div><button class="ctrl" data-key="forward">▲</button><div></div>
-  <button class="ctrl" data-key="left">◀</button>
-  <button class="ctrl" data-key="back">▼</button>
-  <button class="ctrl" data-key="right">▶</button>
-  <div></div><div></div><div></div>
- </div>
+ <div id="pad" aria-label="Movement joystick"><div id="stick"></div></div>
 
  <div id="actions">
   <button id="aim">AIM</button>
@@ -1583,10 +1575,11 @@ function triggerDodge(){
  dodgeCooldown=.85;
  dodgeTime=.16;
  let forward=0,side=0;
- if(keys.w||keys.arrowup||pressed.forward)forward+=1;
- if(keys.s||keys.arrowdown||pressed.back)forward-=1;
- if(keys.a||keys.arrowleft||pressed.left)side-=1;
- if(keys.d||keys.arrowright||pressed.right)side+=1;
+ if(keys.w||keys.arrowup)forward+=1;
+ if(keys.s||keys.arrowdown)forward-=1;
+ if(keys.a||keys.arrowleft)side-=1;
+ if(keys.d||keys.arrowright)side+=1;
+ forward-=joystickY;side+=joystickX;
  if(forward===0&&side===0)forward=-1;
  const dodgeYaw=cameraOrbitYaw+Math.PI;
   dodgeDirection.set(
@@ -1608,9 +1601,9 @@ function triggerDodge(){
 /* MELEE COMBAT */
 function meleeAttack(){
  if(!running||domainSequence||attackCooldown>0)return;
- if(comboStep===2)cinematicImpact(.9);
- if(comboStep===0)cinematicImpact(.55);
- speedLineTime=.22;
+ const impactPower=comboStep===2?1.05:comboStep===0?.68:comboStep===1?.78:.92;
+ cinematicImpact(impactPower);
+ speedLineTime=comboStep===3?.42:.28;
  attackCooldown=.28;
  comboTimer=1.05;
  comboStep=comboStep%3+1;
@@ -1620,12 +1613,13 @@ function meleeAttack(){
  const hitPoint=player.position.clone().addScaledVector(direction,1.35);
  hitPoint.y=1.25;
  const slash=new THREE.Mesh(
-  new THREE.TorusGeometry(1.05,.075,8,32,Math.PI),
-  new THREE.MeshBasicMaterial({color:comboStep===2?0x9feaff:0xd9a0ff,transparent:true,opacity:.95})
+  new THREE.TorusGeometry(comboStep===3?1.32:1.05,comboStep===3?.105:.075,8,40,Math.PI*(comboStep===3?1.22:1)),
+  new THREE.MeshBasicMaterial({color:comboStep===2?0x9feaff:comboStep===3?0xf0d4ff:0xd9a0ff,transparent:true,opacity:.98})
  );
  slash.position.copy(hitPoint);
- slash.rotation.set(0,player.rotation.y,0);
- addEffect(slash,.32,"slash");
+ slash.rotation.set(comboStep===3?-.12:0,player.rotation.y+(comboStep===2?.18:-.12),comboStep===3?.16:0);
+ addEffect(slash,.38,"slash");
+ emitSparks(hitPoint,comboStep===2?0x9feaff:0xd9a0ff,comboStep===3?18:12,comboStep===3?1.35:1.0);
  for(const r of rocks){
   if(r.broken)continue;
   const dx=r.mesh.position.x-hitPoint.x;
@@ -1774,23 +1768,40 @@ window.addEventListener("keyup",e=>{
  keys[e.key.toLowerCase()]=false;
 });
 
-document.querySelectorAll(".ctrl").forEach(btn=>{
-
- const k=btn.dataset.key;
-
- btn.addEventListener("pointerdown",e=>{
-
-  e.preventDefault();
-  pressed[k]=true;
- });
-
- ["pointerup","pointercancel","pointerleave"].forEach(type=>{
-
-  btn.addEventListener(type,()=>{
-   pressed[k]=false;
-  });
- });
+// Analog mobile movement joystick (normalized with a circular dead zone).
+const movePad=document.getElementById("pad");
+const moveStick=document.getElementById("stick");
+let joystickX=0,joystickY=0,joystickPointer=null;
+function resetJoystick(){
+ joystickX=0;joystickY=0;joystickPointer=null;
+ moveStick.style.left="50%";moveStick.style.top="50%";
+}
+function updateJoystick(e){
+ const rect=movePad.getBoundingClientRect();
+ const radius=(Math.min(rect.width,rect.height)-68)/2;
+ let x=(e.clientX-(rect.left+rect.width/2))/radius;
+ let y=(e.clientY-(rect.top+rect.height/2))/radius;
+ const length=Math.hypot(x,y);
+ if(length>1){x/=length;y/=length;}
+ const dead=.13;
+ const magnitude=Math.hypot(x,y);
+ if(magnitude<dead){joystickX=0;joystickY=0;}
+ else{
+  const scaled=Math.min(1,(magnitude-dead)/(1-dead));
+  joystickX=x/magnitude*scaled;joystickY=y/magnitude*scaled;
+ }
+ moveStick.style.left=(50+x*34)+"%";
+ moveStick.style.top=(50+y*34)+"%";
+}
+movePad.addEventListener("pointerdown",e=>{
+ e.preventDefault();joystickPointer=e.pointerId;movePad.setPointerCapture(e.pointerId);updateJoystick(e);
 });
+movePad.addEventListener("pointermove",e=>{
+ if(e.pointerId===joystickPointer)updateJoystick(e);
+});
+["pointerup","pointercancel","lostpointercapture"].forEach(type=>movePad.addEventListener(type,e=>{
+ if(joystickPointer===e.pointerId)resetJoystick();
+}));
 
 document.getElementById("dash").addEventListener("pointerdown",e=>{
  e.preventDefault();
@@ -2053,13 +2064,16 @@ function update(dt){
  /* CAMERA-RELATIVE MOVEMENT + SMOOTH CHARACTER TURNING */
 
  let inputForward=0,inputSide=0;
- if(keys.w||keys.arrowup||pressed.forward)inputForward+=1;
- if(keys.s||keys.arrowdown||pressed.back)inputForward-=1;
- if(keys.a||keys.arrowleft||pressed.left)inputSide-=1;
- if(keys.d||keys.arrowright||pressed.right)inputSide+=1;
+ if(keys.w||keys.arrowup)inputForward+=1;
+ if(keys.s||keys.arrowdown)inputForward-=1;
+ if(keys.a||keys.arrowleft)inputSide-=1;
+ if(keys.d||keys.arrowright)inputSide+=1;
+ inputForward+=-joystickY;inputSide+=joystickX;
+ const inputLength=Math.hypot(inputForward,inputSide);
+ if(inputLength>1){inputForward/=inputLength;inputSide/=inputLength;}
  if(domainSequence){inputForward=0;inputSide=0;}
 
- const hasMoveInput=inputForward!==0||inputSide!==0;
+ const hasMoveInput=Math.hypot(inputForward,inputSide)>.06;
  const moveYaw=cameraOrbitYaw+Math.PI;
  const cameraForwardMove=new THREE.Vector3(Math.sin(moveYaw),0,Math.cos(moveYaw));
  const cameraRightMove=new THREE.Vector3(Math.cos(moveYaw),0,-Math.sin(moveYaw));
