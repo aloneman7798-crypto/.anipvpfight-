@@ -677,6 +677,51 @@ domainBurstShell.position.set(0,0,.28);
 domainBurstShell.visible=false;
 domainArchive.add(domainBurstShell);
 
+// Keep the activation flash in front of the video panorama.
+domainGroup.add(domainBurstShell);
+domainArchive.visible=false;
+
+/* IMMERSIVE VIDEO PANORAMA */
+const domainPanoramaVideo=document.createElement("video");
+domainPanoramaVideo.src="./unlimited-void-360.mp4?v=1";
+domainPanoramaVideo.loop=true;
+domainPanoramaVideo.muted=true;
+domainPanoramaVideo.playsInline=true;
+domainPanoramaVideo.preload="auto";
+domainPanoramaVideo.crossOrigin="anonymous";
+domainPanoramaVideo.setAttribute("playsinline","");
+domainPanoramaVideo.setAttribute("webkit-playsinline","");
+domainPanoramaVideo.style.cssText="position:fixed;left:-2px;top:-2px;width:1px;height:1px;opacity:0;pointer-events:none;";
+document.body.appendChild(domainPanoramaVideo);
+
+const domainPanoramaTexture=new THREE.VideoTexture(domainPanoramaVideo);
+domainPanoramaTexture.colorSpace=THREE.SRGBColorSpace;
+domainPanoramaTexture.minFilter=THREE.LinearFilter;
+domainPanoramaTexture.magFilter=THREE.LinearFilter;
+domainPanoramaTexture.generateMipmaps=false;
+
+const domainPanoramaMaterial=new THREE.MeshBasicMaterial({
+ map:domainPanoramaTexture,
+ side:THREE.BackSide,
+ transparent:true,
+ opacity:0,
+ depthWrite:false,
+ toneMapped:false
+});
+const domainPanoramaMesh=new THREE.Mesh(
+ new THREE.SphereGeometry(77,64,48),
+ domainPanoramaMaterial
+);
+// The original view fills the front hemisphere; a mirrored continuation
+// creates a seamless rear hemisphere for full 360-degree camera rotation.
+domainPanoramaMesh.rotation.y=Math.PI/2;
+domainPanoramaMesh.renderOrder=-10;
+domainGroup.add(domainPanoramaMesh);
+let domainPanoramaPlaying=false;
+domainPanoramaVideo.addEventListener("error",()=>{
+ console.warn("Unlimited Void panorama video failed to load.");
+});
+
 /* MATERIALS */
 
 const woodMat=new THREE.MeshStandardMaterial({color:0x68432c});
@@ -1608,6 +1653,14 @@ function setDomainEnvironment(hidden){
 function toggleDomain(){
  if(!running||domainSequence||domainCooldown>0)return;
  domainSequence=true;domainSequenceTime=0;domainCooldown=14;
+  try{
+   domainPanoramaVideo.currentTime=0;
+   const panoramaPlay=domainPanoramaVideo.play();
+   domainPanoramaPlaying=true;
+   if(panoramaPlay&&typeof panoramaPlay.catch==="function"){
+    panoramaPlay.catch(err=>{domainPanoramaPlaying=false;console.warn("Panorama playback unavailable:",err);});
+   }
+  }catch(err){console.warn("Panorama playback unavailable:",err);}
  domainActive=false;domainTarget=0;domainElapsed=0;
  domainMudraStarted=false;mudraPoseWeight=0;
  if(currentAction){currentAction.fadeOut(.18);currentAction=null;}
@@ -1893,7 +1946,9 @@ function update(dt){
   domainStars.rotation.y+=dt*.025;
  }
  domainGroup.scale.setScalar(Math.max(.001,domainTransition));
- domainDome.material.opacity=.12*domainTransition;
+ domainDome.material.opacity=.04*domainTransition;
+  domainPanoramaMaterial.opacity=domainTransition;
+  domainPanoramaMesh.visible=domainTransition>.001;
  domainStars.material.opacity=.62*domainTransition;
  domainFloor.material.opacity=.16*domainTransition;
  domainFloorGlow.material.opacity=.0;
@@ -1903,16 +1958,18 @@ function update(dt){
  domainCoreShell.rotation.y+=dt*.08;
  domainCoreShell.material.opacity=0;
  domainRings.forEach(ring=>{ring.material.opacity=0;});
- domainArchive.rotation.z+=dt*.018;
- archiveRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.052:.041);ring.rotation.x+=dt*(i%2?.008:-.006);ring.material.opacity=(.72+(i%2)*.16)*domainTransition;});
- archiveInnerGlow.material.opacity=(.65+Math.sin(performance.now()*.0024)*.2)*domainTransition;
- archiveSpokes.material.opacity=.54*domainTransition;
- archiveRibbons.forEach((ribbon,i)=>{ribbon.rotation.z+=dt*(i%2?-.075:.064);ribbon.material.opacity=.54*domainTransition;});
- archiveParticles.material.opacity=.82*domainTransition;
- archiveCloudMesh.rotation.z+=dt*.012;archiveCloudMesh.rotation.x+=dt*.004;archiveCloudMaterial.opacity=.88*domainTransition;
- archiveDebris.rotation.z-=dt*.065;archiveDebris.rotation.x+=dt*.009;archiveDebrisMaterial.opacity=.96*domainTransition;
- domainShardCloud.rotation.z+=dt*.035;domainShardCloud.rotation.x+=dt*.009;domainShardCloud.material.opacity=.9*domainTransition;
- archiveLight.intensity=domainTransition*(1.15+Math.sin(performance.now()*.002)*.14);
+ if(domainArchive.visible){
+  domainArchive.rotation.z+=dt*.018;
+   archiveRings.forEach((ring,i)=>{ring.rotation.z+=dt*(i%2?-.052:.041);ring.rotation.x+=dt*(i%2?.008:-.006);ring.material.opacity=(.72+(i%2)*.16)*domainTransition;});
+   archiveInnerGlow.material.opacity=(.65+Math.sin(performance.now()*.0024)*.2)*domainTransition;
+   archiveSpokes.material.opacity=.54*domainTransition;
+   archiveRibbons.forEach((ribbon,i)=>{ribbon.rotation.z+=dt*(i%2?-.075:.064);ribbon.material.opacity=.54*domainTransition;});
+   archiveParticles.material.opacity=.82*domainTransition;
+   archiveCloudMesh.rotation.z+=dt*.012;archiveCloudMesh.rotation.x+=dt*.004;archiveCloudMaterial.opacity=.88*domainTransition;
+   archiveDebris.rotation.z-=dt*.065;archiveDebris.rotation.x+=dt*.009;archiveDebrisMaterial.opacity=.96*domainTransition;
+   domainShardCloud.rotation.z+=dt*.035;domainShardCloud.rotation.x+=dt*.009;domainShardCloud.material.opacity=.9*domainTransition;
+   archiveLight.intensity=domainTransition*(1.15+Math.sin(performance.now()*.002)*.14);
+ }
  domainRays.material.opacity=.035*domainTransition;
  domainInfo.rotation.y+=dt*.035;domainInfo.rotation.x+=dt*.012;domainInfo.material.opacity=.12*domainTransition;
  domainFloorRings.forEach(ring=>{ring.material.opacity=0;});
@@ -1931,7 +1988,10 @@ function update(dt){
  domainLight.position.set(player.position.x,12,player.position.z);
  domainLight.intensity=domainTransition*7.0;
  domainRimLight.intensity=domainTransition*2.8;
- if(!domainActive&&domainTransition<.015){domainGroup.visible=false;}
+ if(!domainActive&&!domainSequence&&domainTransition<.015){
+   domainGroup.visible=false;
+   if(domainPanoramaPlaying){domainPanoramaVideo.pause();domainPanoramaPlaying=false;}
+  }
 
  /* MOVEMENT */
 
