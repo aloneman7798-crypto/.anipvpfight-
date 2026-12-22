@@ -1136,6 +1136,7 @@ let cooldown=0;
 let dashCooldown=0;
 let dashTime=0;
 let dashDirection=new THREE.Vector3();
+let bodyAttackImpulse=0;
 let burstCooldown=0;
 let dodgeCooldown=0;
 let blueCooldown=0;
@@ -1515,6 +1516,13 @@ function triggerDash(){
  trail.rotation.x=Math.PI/2;
  trail.position.set(player.position.x,.12,player.position.z);
  addEffect(trail,.45,"ring");
+ const dashStreak=new THREE.Mesh(
+  new THREE.TorusGeometry(.92,.035,6,32),
+  new THREE.MeshBasicMaterial({color:0x9b8cff,transparent:true,opacity:.58})
+ );
+ dashStreak.position.set(player.position.x,1.05,player.position.z);
+ dashStreak.rotation.y=player.rotation.y;
+ addEffect(dashStreak,.28,"dashstreak");
 }
 
 function energyBurst(){
@@ -1619,12 +1627,21 @@ function triggerDodge(){
  );
  ghost.position.set(player.position.x,.9,player.position.z);
  addEffect(ghost,.28,"dodgeghost");
+ const dodgeRipple=new THREE.Mesh(
+  new THREE.TorusGeometry(.78,.03,6,28),
+  new THREE.MeshBasicMaterial({color:0x9edbff,transparent:true,opacity:.62})
+ );
+ dodgeRipple.position.set(player.position.x,.95,player.position.z);
+ dodgeRipple.rotation.y=player.rotation.y;
+ addEffect(dodgeRipple,.24,"dodgeripple");
+ shake=Math.max(shake,.12);
 }
 
 /* MELEE COMBAT */
 function meleeAttack(){
  if(!running||domainSequence||attackCooldown>0)return;
  const impactPower=comboStep===2?1.05:comboStep===0?.68:comboStep===1?.78:.92;
+ bodyAttackImpulse=Math.max(bodyAttackImpulse,.82);
  cinematicImpact(impactPower);
  speedLineTime=comboStep===3?.42:.28;
  attackCooldown=.28;
@@ -2141,6 +2158,26 @@ function update(dt){
   player.position.addScaledVector(dodgeDirection,19*step);
   dodgeTime-=step;
  }
+
+ /* PROCEDURAL GOJO MOTION: dash/dodge lean, attack recoil and smooth recovery. */
+ const facingX=Math.sin(player.rotation.y),facingZ=Math.cos(player.rotation.y);
+ const rightX=Math.cos(player.rotation.y),rightZ=-Math.sin(player.rotation.y);
+ const localForward=movementVelocity.x*facingX+movementVelocity.z*facingZ;
+ const localSide=movementVelocity.x*rightX+movementVelocity.z*rightZ;
+ const dashPose=THREE.MathUtils.clamp(dashTime/.18,0,1);
+ const dodgePose=THREE.MathUtils.clamp(dodgeTime/.16,0,1);
+ bodyAttackImpulse=Math.max(0,bodyAttackImpulse-dt*3.6);
+ const forwardLean=THREE.MathUtils.clamp(localForward/5.8,-1,1)*.075;
+ const sideLean=THREE.MathUtils.clamp(localSide/5.8,-1,1)*.11;
+ const targetLeanX=forwardLean+dashPose*.19+dodgePose*.13+bodyAttackImpulse*.045;
+ const targetLeanZ=-sideLean;
+ gojoVisual.rotation.x=THREE.MathUtils.damp(gojoVisual.rotation.x,targetLeanX,12,dt);
+ gojoVisual.rotation.z=THREE.MathUtils.damp(gojoVisual.rotation.z,targetLeanZ,12,dt);
+ const targetLunge=dashPose*.10+dodgePose*.065+bodyAttackImpulse*.045;
+ gojoVisual.position.z=THREE.MathUtils.damp(gojoVisual.position.z,targetLunge,15,dt);
+ const bodyLift=Math.sin(dashPose*Math.PI)*.035+Math.sin(dodgePose*Math.PI)*.025;
+ gojoVisual.position.y=THREE.MathUtils.damp(gojoVisual.position.y,bodyLift,18,dt);
+
  if(blueTime>0){
   for(const r of rocks){
    const pull=new THREE.Vector3(bluePoint.x-r.mesh.position.x,0,bluePoint.z-r.mesh.position.z);
