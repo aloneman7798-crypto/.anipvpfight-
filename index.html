@@ -261,6 +261,8 @@ button{
  <div>ENERGY: <span id="energy">100%</span></div>
  <div>HOLLOW PURPLE READY</div>
  <div id="animationStatus">ANIMATION: LOADING</div>
+ <div>FPS: <span id="fpsValue">--</span></div>
+ <div>QUALITY: <span id="qualityValue">AUTO</span></div>
 </div>
 
 <button id="fullscreen">⛶ FULL SCREEN</button>
@@ -320,13 +322,25 @@ const camera=new THREE.PerspectiveCamera(
 
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
+const maxPixelRatio=Math.min(window.devicePixelRatio||1,1.45);
+let currentPixelRatio=maxPixelRatio;
+renderer.setPixelRatio(currentPixelRatio);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-55;
+sun.shadow.camera.right=55;
+sun.shadow.camera.top=55;
+sun.shadow.camera.bottom=-55;
+sun.shadow.camera.near=.5;
+sun.shadow.camera.far=120;
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias=-.00018;
+sun.shadow.normalBias=.025;
 document.body.appendChild(renderer.domElement);
 
 /* LIGHTS */
@@ -1136,16 +1150,24 @@ const normalGridSub=new THREE.Color(0x29212e);
 const domainGridMain=new THREE.Color(0x6a9dff);
 const domainGridSub=new THREE.Color(0x263e83);
 
+const EFFECT_LIMIT=280;
+function disposeEffectMesh(mesh){
+ if(!mesh)return;
+ scene.remove(mesh);
+ if(mesh.geometry)mesh.geometry.dispose();
+ if(Array.isArray(mesh.material))mesh.material.forEach(m=>m&&m.dispose());
+ else if(mesh.material)mesh.material.dispose();
+}
 function addEffect(mesh,life,kind,extra={}){
-
+ if(effects.length>=EFFECT_LIMIT){
+  const oldest=effects.shift();
+  if(oldest)disposeEffectMesh(oldest.mesh);
+ }
  scene.add(mesh);
-
- effects.push({
-  mesh,life,max:life,kind,...extra
- });
+ effects.push({mesh,life,max:life,kind,...extra});
 }
 
-/* ENVIRONMENT DESTRUCTION HELPERS */
+/* ENVIRONMENT DESTRUCTION HELPERS *//* ENVIRONMENT DESTRUCTION HELPERS */
 function toppleTree(tree,dx,dz,power=1){
  if(!tree||tree.broken)return;
  tree.broken=true;
@@ -1557,9 +1579,16 @@ function triggerDodge(){
  if(keys.a||keys.arrowleft||pressed.left)side-=1;
  if(keys.d||keys.arrowright||pressed.right)side+=1;
  if(forward===0&&side===0)forward=-1;
- const sin=Math.sin(player.rotation.y),cos=Math.cos(player.rotation.y);
- dodgeDirection.set(side*cos+forward*sin,0,-side*sin+forward*cos).normalize();
- const ghost=new THREE.Mesh(
+ const dodgeYaw=cameraOrbitYaw+Math.PI;
+  dodgeDirection.set(
+   side*Math.cos(dodgeYaw)+forward*Math.sin(dodgeYaw),
+   0,
+   -side*Math.sin(dodgeYaw)+forward*Math.cos(dodgeYaw)
+  ).normalize();
+  if(dodgeDirection.lengthSq()>.001){
+   player.rotation.y=Math.atan2(dodgeDirection.x,dodgeDirection.z);
+  }
+  const ghost=new THREE.Mesh(
   new THREE.SphereGeometry(.8,10,8),
   new THREE.MeshBasicMaterial({color:0xb8c9ff,transparent:true,opacity:.22,wireframe:true})
  );
@@ -1697,6 +1726,7 @@ function toggleDomain(){
 
 const keys={};
 const pressed={};
+const movementVelocity=new THREE.Vector3();
 
 window.addEventListener("keydown",e=>{
 
@@ -2010,39 +2040,40 @@ function update(dt){
    if(domainPanoramaPlaying){domainPanoramaVideo.pause();domainPanoramaPlaying=false;}
   }
 
- /* MOVEMENT */
+ /* CAMERA-RELATIVE MOVEMENT + SMOOTH CHARACTER TURNING */
 
- let forward=0,side=0;
+ let inputForward=0,inputSide=0;
+ if(keys.w||keys.arrowup||pressed.forward)inputForward+=1;
+ if(keys.s||keys.arrowdown||pressed.back)inputForward-=1;
+ if(keys.a||keys.arrowleft||pressed.left)inputSide-=1;
+ if(keys.d||keys.arrowright||pressed.right)inputSide+=1;
+ if(domainSequence){inputForward=0;inputSide=0;}
 
- if(keys.w||keys.arrowup||pressed.forward)forward+=1;
- if(keys.s||keys.arrowdown||pressed.back)forward-=1;
- if(keys.a||keys.arrowleft||pressed.left)side-=1;
- if(keys.d||keys.arrowright||pressed.right)side+=1;
+ const hasMoveInput=inputForward!==0||inputSide!==0;
+ const moveYaw=cameraOrbitYaw+Math.PI;
+ const cameraForwardMove=new THREE.Vector3(Math.sin(moveYaw),0,Math.cos(moveYaw));
+ const cameraRightMove=new THREE.Vector3(Math.cos(moveYaw),0,-Math.sin(moveYaw));
+ const worldMove=new THREE.Vector3();
+ if(hasMoveInput){
+  worldMove.copy(cameraRightMove).multiplyScalar(inputSide)
+   .addScaledVector(cameraForwardMove,inputForward).normalize();
+  const targetYaw=Math.atan2(worldMove.x,worldMove.z);
+  const turnDelta=Math.atan2(
+   Math.sin(targetYaw-player.rotation.y),
+   Math.cos(targetYaw-player.rotation.y)
+  );
+  player.rotation.y+=turnDelta*(1-Math.exp(-dt*13));
+ }
+ const desiredVelocity=worldMove.multiplyScalar(5.8);
+ movementVelocity.lerp(desiredVelocity,1-Math.exp(-dt*(hasMoveInput?13:8)));
+ player.position.addScaledVector(movementVelocity,dt);
 
- if(domainSequence){forward=0;side=0;}
- const move=new THREE.Vector3(side,0,forward);
- const isMoving=move.lengthSq()>0;
-
+ const isMoving=movementVelocity.lengthSq()>.16;
  if(isMoving){
-
-  move.normalize();
-
-  const speed=6;
-  const sin=Math.sin(player.rotation.y);
-  const cos=Math.cos(player.rotation.y);
-
-  player.position.x+=
-   (move.x*cos+move.z*sin)*speed*dt;
-
-  player.position.z+=
-   (-move.x*sin+move.z*cos)*speed*dt;
-
   if(!domainSequence&&!isAttacking&&modelReady&&walkAction&&mudraPoseWeight<.05){
    switchAnimation(walkAction);
   }
-
  }else{
-
   if(!domainSequence&&!isAttacking&&modelReady&&idleAction&&mudraPoseWeight<.05){
    switchAnimation(idleAction);
   }
@@ -2065,6 +2096,37 @@ function update(dt){
    if(distance>1.1&&distance<13){
     pull.normalize();
     r.velocity.addScaledVector(pull,Math.min(18/distance,5)*dt*8);
+   }
+  }
+ }
+
+ /* SIMPLE CHARACTER COLLISION: trunks and loose rocks */
+ if(!domainEnvironmentHidden){
+  for(const tree of trees){
+   if(tree.broken)continue;
+   const dx=player.position.x-tree.group.position.x;
+   const dz=player.position.z-tree.group.position.z;
+   const distance=Math.hypot(dx,dz);
+   const minDistance=.66;
+   if(distance<minDistance){
+    const nx=distance>.001?dx/distance:1;
+    const nz=distance>.001?dz/distance:0;
+    player.position.x+=nx*(minDistance-distance);
+    player.position.z+=nz*(minDistance-distance);
+   }
+  }
+  for(const rock of rocks){
+   if(rock.broken||!rock.mesh.visible)continue;
+   const dx=player.position.x-rock.mesh.position.x;
+   const dz=player.position.z-rock.mesh.position.z;
+   const distance=Math.hypot(dx,dz);
+   const radius=rock.mesh.geometry.boundingSphere?rock.mesh.geometry.boundingSphere.radius:.65;
+   const minDistance=Math.max(.68,Math.min(1.05,.48+radius*.48));
+   if(distance<minDistance){
+    const nx=distance>.001?dx/distance:1;
+    const nz=distance>.001?dz/distance:0;
+    player.position.x+=nx*(minDistance-distance);
+    player.position.z+=nz*(minDistance-distance);
    }
   }
  }
@@ -2365,20 +2427,57 @@ document.getElementById("start").onclick=()=>{
 
 /* RENDER */
 
+/* RENDER + ADAPTIVE MOBILE QUALITY */
+
+let qualitySampleTime=0;
+let qualitySampleFrames=0;
+let adaptiveShadows=true;
+function updateAdaptiveQuality(realDelta){
+ if(!running||!Number.isFinite(realDelta)||realDelta<=0)return;
+ qualitySampleTime+=realDelta;
+ qualitySampleFrames++;
+ if(qualitySampleTime<2)return;
+
+ const fps=qualitySampleFrames/qualitySampleTime;
+ const fpsElement=document.getElementById("fpsValue");
+ const qualityElement=document.getElementById("qualityValue");
+ if(fpsElement)fpsElement.textContent=String(Math.round(fps));
+
+ let resolutionChanged=false;
+ if(fps<38&&currentPixelRatio>.82){
+  currentPixelRatio=Math.max(.82,currentPixelRatio-.12);
+  resolutionChanged=true;
+ }else if(fps>55&&currentPixelRatio<maxPixelRatio){
+  currentPixelRatio=Math.min(maxPixelRatio,currentPixelRatio+.06);
+  resolutionChanged=true;
+ }
+ if(resolutionChanged){
+  renderer.setPixelRatio(currentPixelRatio);
+  renderer.setSize(innerWidth,innerHeight,false);
+ }
+
+ if(fps<31&&adaptiveShadows){
+  adaptiveShadows=false;
+  renderer.shadowMap.enabled=false;
+ }else if(fps>48&&!adaptiveShadows){
+  adaptiveShadows=true;
+  renderer.shadowMap.enabled=true;
+ }
+ if(qualityElement)qualityElement.textContent=adaptiveShadows?"AUTO":"AUTO LITE";
+ qualitySampleTime=0;
+ qualitySampleFrames=0;
+}
+
 function animate(){
-
  requestAnimationFrame(animate);
-
- const dt=Math.min(clock.getDelta(),.035);
-
+ const realDelta=clock.getDelta();
+ const dt=Math.min(realDelta,.035);
  update(dt);
-
+ updateAdaptiveQuality(realDelta);
  renderer.render(scene,camera);
 }
 
-animate();
-
-/* RESIZE */
+/* RESIZE *//* RESIZE */
 
 window.addEventListener("resize",()=>{
 
