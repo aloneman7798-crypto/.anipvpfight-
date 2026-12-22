@@ -881,43 +881,67 @@ const domainRimLight=new THREE.PointLight(0x62bfff,0,7);
 domainRimLight.position.set(0,1.65,.25);
 player.add(domainRimLight);
 
-/* ANIMATION SYSTEM */
+/* ANIMATION SYSTEM: CONTROLLED CROSS-FADES */
 
-function switchAnimation(next){
-
- if(!next)return;
- if(currentAction===next)return;
-
- if(currentAction){
-  currentAction.fadeOut(.2);
- }
-
+function blendToAnimation(next,duration=.24){
+ if(!next||!mixer)return false;
+ if(currentAction===next)return true;
+ const previous=currentAction;
  next.reset();
+ next.enabled=true;
+ next.paused=false;
  next.setEffectiveTimeScale(1);
  next.setEffectiveWeight(1);
- next.fadeIn(.2);
  next.play();
-
+ if(previous&&previous!==next&&previous.enabled){
+  previous.crossFadeTo(next,duration,false);
+ }else{
+  next.fadeIn(duration);
+ }
  currentAction=next;
+ return true;
+}
+
+function switchAnimation(next){
+ if(!next||currentAction===next)return;
+ blendToAnimation(next,.24);
 }
 
 function playCombatAnimation(action){
  if(!action||!mixer||domainSequence)return;
- if(currentAction&&currentAction!==action)currentAction.fadeOut(.10);
- action.stop();action.reset();
- action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
- action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);
- action.fadeIn(.10);action.play();
- currentAction=action;isAttacking=true;
+ const previous=currentAction;
+ if(previous===action){
+  // Re-triggering the same punch clip in a combo: restart it cleanly.
+  action.stop();
+  action.reset();
+  action.enabled=true;
+  action.setLoop(THREE.LoopOnce,1);
+  action.clampWhenFinished=true;
+  action.setEffectiveTimeScale(1);
+  action.setEffectiveWeight(1);
+  action.play();
+  action.fadeIn(.08);
+ }else{
+  action.reset();
+  action.enabled=true;
+  action.paused=false;
+  action.setLoop(THREE.LoopOnce,1);
+  action.clampWhenFinished=true;
+  action.setEffectiveTimeScale(1);
+  action.setEffectiveWeight(1);
+  action.play();
+  if(previous&&previous.enabled)previous.crossFadeTo(action,.13,false);
+  else action.fadeIn(.13);
+ }
+ currentAction=action;
+ isAttacking=true;
 }
 function startDomainMudra(){
  if(!mudraAction||!mixer||domainMudraStarted)return;
  domainMudraStarted=true;
- if(currentAction&&currentAction!==mudraAction)currentAction.fadeOut(.18);
- mudraAction.stop();mudraAction.reset();
- mudraAction.setLoop(THREE.LoopOnce,1);mudraAction.clampWhenFinished=true;
- mudraAction.setEffectiveTimeScale(1);mudraAction.setEffectiveWeight(1);
- mudraAction.fadeIn(.25);mudraAction.play();currentAction=mudraAction;
+ mudraAction.setLoop(THREE.LoopOnce,1);
+ mudraAction.clampWhenFinished=true;
+ blendToAnimation(mudraAction,.25);
 }
 
 function loadAnimations(){
@@ -993,10 +1017,9 @@ function loadAnimations(){
    mudraAction.clampWhenFinished=true;
   }
   mixer.addEventListener("finished",event=>{
-   if(event.action===punchAction||event.action===kickAction){
-    event.action.fadeOut(.12);
+   // Ignore an older clip finishing after a newer combo action has started.
+   if((event.action===punchAction||event.action===kickAction)&&event.action===currentAction){
     isAttacking=false;
-    if(currentAction===event.action)currentAction=null;
    }
   });
   modelReady=true;
@@ -2092,7 +2115,8 @@ function update(dt){
  movementVelocity.lerp(desiredVelocity,1-Math.exp(-dt*(hasMoveInput?13:8)));
  player.position.addScaledVector(movementVelocity,dt);
 
- const isMoving=movementVelocity.lengthSq()>.16;
+ const moveSpeed=movementVelocity.length();
+ const isMoving=moveSpeed>.4;
  if(isMoving){
   if(!domainSequence&&!isAttacking&&modelReady&&walkAction&&mudraPoseWeight<.05){
    switchAnimation(walkAction);
@@ -2101,6 +2125,10 @@ function update(dt){
   if(!domainSequence&&!isAttacking&&modelReady&&idleAction&&mudraPoseWeight<.05){
    switchAnimation(idleAction);
   }
+ }
+ // Slightly adapt the walk-cycle rate to actual movement speed to reduce foot sliding.
+ if(walkAction&&currentAction===walkAction){
+  walkAction.setEffectiveTimeScale(THREE.MathUtils.clamp(moveSpeed/5.8,.78,1.16));
  }
 
  if(dashTime>0){
