@@ -307,6 +307,15 @@ button{
 import * as THREE from "three";
 import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
 
+// Bind START immediately, before the rest of the scene is initialized.
+const startMenu=document.getElementById("menu");
+const startButton=document.getElementById("start");
+startButton.addEventListener("click",()=>{
+ window.__gameStartRequested=true;
+ startMenu.style.display="none";
+});
+
+
 /* SCENE */
 
 const scene=new THREE.Scene();
@@ -1914,6 +1923,7 @@ let running=false;
 
 function update(dt){
 
+ if(window.__gameStartRequested)running=true;
  if(mixer){mixer.update(dt);}
  if(modelReady)alignFeetToGround();
 
@@ -2420,12 +2430,9 @@ function update(dt){
 }
 
 /* START */
+/* The early click listener above owns the button; this fallback keeps the
+   running state synchronized if the menu is triggered programmatically. */
 
-document.getElementById("start").onclick=()=>{
-
- document.getElementById("menu").style.display="none";
- running=true;
-};
 
 /* RENDER */
 
