@@ -85,6 +85,12 @@ button{
  box-shadow:0 0 12px #8c26e8;
 }
 
+#cameraControl{
+ position:fixed;top:61px;right:15px;z-index:8;display:flex;align-items:center;gap:7px;
+ padding:6px 9px;border:1px solid #9c7bd0;border-radius:9px;background:#160d2dcc;
+ color:#eee;font-size:10px;letter-spacing:1px;touch-action:pan-x;
+}
+#cameraSensitivity{width:78px;height:18px;accent-color:#c58aff;touch-action:pan-x;}
 #controls{
  position:fixed;
  bottom:18px;
@@ -258,6 +264,7 @@ button{
 </div>
 
 <button id="fullscreen">⛶ FULL SCREEN</button>
+<div id="cameraControl"><label for="cameraSensitivity">CAM SENS</label><input id="cameraSensitivity" type="range" min="2" max="14" value="6" step="1"></div>
 
 <div id="crosshair"></div>
 <div id="speedLines"></div>
@@ -1651,7 +1658,18 @@ function setDomainEnvironment(hidden){
  domainFloorGlow.material.opacity=hidden ? 0.18 : 0;
 }
 function toggleDomain(){
- if(!running||domainSequence||domainCooldown>0)return;
+ if(!running||domainSequence)return;
+ // Once the cinematic has finished, the player can freely explore.
+ // Press DOMAIN OFF to close the active domain.
+ if(domainActive){
+  domainActive=false;domainTarget=0;domainCooldown=0;
+  setDomainEnvironment(false);
+  domainCinematic.className="";
+  document.getElementById("domain").textContent="DOMAIN";
+  if(domainPanoramaPlaying){domainPanoramaVideo.pause();domainPanoramaPlaying=false;}
+  return;
+ }
+ if(domainCooldown>0)return;
  domainSequence=true;domainSequenceTime=0;domainCooldown=14;
   try{
    domainPanoramaVideo.currentTime=0;
@@ -1783,45 +1801,44 @@ document.getElementById("aim").addEventListener("click",()=>{
   aiming?"#7a239e":"#25113d";
 });
 
-/* TOUCH CAMERA ROTATION */
-
+/* FREE CAMERA: one-finger drag rotates, vertical drag looks up/down */
 let lastTouchX=null;
 let lastTouchY=null;
+let cameraOrbitYaw=player.rotation.y+Math.PI;
+let cameraOrbitPitch=.22;
+let cameraSensitivity=.0065;
+let cameraDragging=false;
+
+const cameraSensitivityInput=document.getElementById("cameraSensitivity");
+cameraSensitivityInput.addEventListener("input",()=>{
+ cameraSensitivity=Number(cameraSensitivityInput.value)/1000;
+});
 
 renderer.domElement.addEventListener("pointerdown",e=>{
-
- if(e.pointerType==="mouse")return;
-
- lastTouchX=e.clientX;
- lastTouchY=e.clientY;
+ if(e.pointerType==="mouse"&&e.button!==0)return;
+ cameraDragging=true;
+ lastTouchX=e.clientX;lastTouchY=e.clientY;
+ try{renderer.domElement.setPointerCapture(e.pointerId);}catch(_){}
 });
-
 renderer.domElement.addEventListener("pointermove",e=>{
-
- if(lastTouchX===null)return;
-
- const dx=e.clientX-lastTouchX;
-
- player.rotation.y-=dx*.008;
-
- lastTouchX=e.clientX;
- lastTouchY=e.clientY;
+ if(!cameraDragging||lastTouchX===null)return;
+ const dx=e.clientX-lastTouchX,dy=e.clientY-lastTouchY;
+ cameraOrbitYaw-=dx*cameraSensitivity;
+ cameraOrbitPitch=THREE.MathUtils.clamp(cameraOrbitPitch+dy*cameraSensitivity,-.72,1.02);
+ lastTouchX=e.clientX;lastTouchY=e.clientY;
 });
-
-function stopTouchRotation(){
-
- lastTouchX=null;
- lastTouchY=null;
+function stopCameraDrag(){
+ cameraDragging=false;lastTouchX=null;lastTouchY=null;
 }
-
-renderer.domElement.addEventListener("pointerup",stopTouchRotation);
-renderer.domElement.addEventListener("pointercancel",stopTouchRotation);
+renderer.domElement.addEventListener("pointerup",stopCameraDrag);
+renderer.domElement.addEventListener("pointercancel",stopCameraDrag);
+renderer.domElement.addEventListener("lostpointercapture",stopCameraDrag);
+window.addEventListener("blur",stopCameraDrag);
 
 window.addEventListener("mousemove",e=>{
-
- if(e.buttons===1){
-  player.rotation.y-=e.movementX*.004;
- }
+ if(e.buttons!==1||cameraDragging)return;
+ cameraOrbitYaw-=e.movementX*cameraSensitivity;
+ cameraOrbitPitch=THREE.MathUtils.clamp(cameraOrbitPitch+e.movementY*cameraSensitivity,-.72,1.02);
 });
 
 /* FULLSCREEN */
@@ -1922,17 +1939,17 @@ function update(dt){
    domainBurstShell.visible=false;
    if(Math.random()<dt*1.7)spawnDomainCharge();
   }else if(t<11.55){
+   // Final reveal hold: keep the environment active so the player can explore it.
    updateMudraPose(dt,0);
-   if(domainActive){domainActive=false;domainTarget=0;setDomainEnvironment(false);cinematicImpact(1.35);spawnDomainWave();}
    domainCinematic.className="show";
    domainBurstShell.visible=false;
   }else{
-   domainSequence=false;domainActive=false;domainTarget=0;setDomainEnvironment(false);
+   domainSequence=false;domainActive=true;domainTarget=1;
    domainBurstShell.visible=false;
    updateMudraPose(dt,0);domainCinematic.className="";
    if(mudraAction)mudraAction.fadeOut(.22);
    if(modelReady&&idleAction)switchAnimation(idleAction);
-   document.getElementById("domain").textContent="DOMAIN [Q]";
+   document.getElementById("domain").textContent="DOMAIN OFF";
    resetDomainFace(false);
   }
  }
@@ -2091,9 +2108,13 @@ function update(dt){
   camera.position.lerp(cinematicPos,1-Math.exp(-dt*5.8));
   camera.lookAt(player.position.x,player.position.y+lookHeight,player.position.z);
  }else{
-  const distance=3.6,height=2.8;
-  const behind=new THREE.Vector3(-Math.sin(player.rotation.y)*distance,height,-Math.cos(player.rotation.y)*distance);
-  const target=player.position.clone().add(behind);
+  const distance=5.1;
+  const horizontal=Math.cos(cameraOrbitPitch)*distance;
+  const target=new THREE.Vector3(
+   player.position.x+Math.sin(cameraOrbitYaw)*horizontal,
+   player.position.y+1.5+Math.sin(cameraOrbitPitch)*distance,
+   player.position.z+Math.cos(cameraOrbitYaw)*horizontal
+  );
   camera.position.lerp(target,1-Math.exp(-7*dt));
   camera.lookAt(player.position.x,player.position.y+1.5,player.position.z);
  }
