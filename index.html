@@ -1041,89 +1041,233 @@ function loadAnimations(){
 
 loadAnimations();
 
-/* ENVIRONMENT */
+/* ENVIRONMENT: LICENSED GLB MODELS + FALLBACKS */
 
 const trees=[];
 const rocks=[];
 
 function createTree(x,z){
-
  const g=new THREE.Group();
  g.position.set(x,0,z);
  scene.add(g);
-
- const trunk=new THREE.Mesh(
-  new THREE.CylinderGeometry(.23,.32,3.2,8),
-  woodMat
- );
-
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.23,.32,3.2,8),woodMat);
  trunk.position.y=1.6;
  trunk.castShadow=true;
  g.add(trunk);
-
  const crown=new THREE.Group();
  g.add(crown);
-
  for(let i=0;i<5;i++){
-
   const leaf=new THREE.Mesh(
    new THREE.IcosahedronGeometry(.8+Math.random()*.3,1),
    leafMat
   );
-
   leaf.position.set(
    (Math.random()-.5)*1.3,
    3.2+Math.random()*1.1,
    (Math.random()-.5)*1.3
   );
-
   leaf.castShadow=true;
   crown.add(leaf);
  }
-
  trees.push({
   group:g,trunk,crown,broken:false,falling:false,impactEmitted:false,
-  fallTarget:new THREE.Quaternion()
+  fallTarget:new THREE.Quaternion(),
+  windPhase:Math.random()*Math.PI*2,
+  height:4.3,
+  assetModel:null
  });
 }
 
 function createRock(x,z){
-
+ const rockRadius=.5+Math.random()*.5;
  const rock=new THREE.Mesh(
-  new THREE.DodecahedronGeometry(.5+Math.random()*.5,0),
-  new THREE.MeshStandardMaterial({
-   color:0x68616d,
-   roughness:1
-  })
+  new THREE.DodecahedronGeometry(rockRadius,0),
+  new THREE.MeshStandardMaterial({color:0x68616d,roughness:1})
  );
-
  rock.position.set(x,.35,z);
  rock.castShadow=true;
  scene.add(rock);
-
- rocks.push({
-  mesh:rock,
-  velocity:new THREE.Vector3()
- });
+ rocks.push({mesh:rock,velocity:new THREE.Vector3(),assetModel:null});
 }
 
 for(let i=0;i<65;i++){
-
  const a=Math.random()*Math.PI*2;
  const r=8+Math.random()*42;
  const x=Math.cos(a)*r;
  const z=Math.sin(a)*r;
-
  if(Math.hypot(x,z)>9)createTree(x,z);
 }
 
 for(let i=0;i<45;i++){
-
  const a=Math.random()*Math.PI*2;
  const r=6+Math.random()*35;
-
  createRock(Math.cos(a)*r,Math.sin(a)*r);
 }
+
+/* LOCAL ENVIRONMENT GLB ASSETS — Kenney Nature Kit, CC0 */
+const environmentTemplates={tree:[],rock:[]};
+const environmentAssetSpecs=[
+ {name:"tree_pine",kind:"tree",index:0,url:"./assets/environment/tree_pine.glb"},
+ {name:"tree_oak",kind:"tree",index:1,url:"./assets/environment/tree_oak.glb"},
+ {name:"rock_large",kind:"rock",index:0,url:"./assets/environment/rock_large.glb"},
+ {name:"rock_medium",kind:"rock",index:1,url:"./assets/environment/rock_medium.glb"},
+ {name:"rock_small",kind:"rock",index:2,url:"./assets/environment/rock_small.glb"}
+];
+
+function makeEnvironmentMaterial(source,kind){
+ const color=source.color?source.color.clone():new THREE.Color(0xffffff);
+ const materialName=(source.name||"").toLowerCase();
+ if(kind==="tree"){
+  if(materialName.includes("leaf"))color.setHex(0x367b58);
+  else if(materialName.includes("wood")||materialName.includes("bark"))color.setHex(0x604638);
+ }else{
+  if(materialName.includes("grass"))color.setHex(0x426e4c);
+  else if(materialName.includes("dirt"))color.setHex(0x68636b);
+  else color.setHex(0x77737b);
+ }
+ return new THREE.MeshStandardMaterial({
+  name:source.name||"EnvironmentMaterial",
+  color,
+  map:source.map||null,
+  roughness:.94,
+  metalness:0,
+  side:source.side,
+  vertexColors:!!source.vertexColors,
+  transparent:!!source.transparent,
+  opacity:Number.isFinite(source.opacity)?source.opacity:1,
+  alphaTest:source.alphaTest||0,
+  flatShading:!!source.flatShading
+ });
+}
+
+function makeEnvironmentTemplate(gltf,spec){
+ const root=gltf.scene;
+ const materialCache=new Map();
+ root.traverse(obj=>{
+  if(!obj.isMesh)return;
+  obj.castShadow=true;
+  obj.receiveShadow=true;
+  obj.frustumCulled=true;
+  const replaceMaterial=source=>{
+   if(!source)return source;
+   if(materialCache.has(source))return materialCache.get(source);
+   const replacement=makeEnvironmentMaterial(source,spec.kind);
+   materialCache.set(source,replacement);
+   source.dispose();
+   return replacement;
+  };
+  obj.material=Array.isArray(obj.material)
+   ?obj.material.map(replaceMaterial)
+   :replaceMaterial(obj.material);
+ });
+ root.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(root);
+ const size=bounds.getSize(new THREE.Vector3());
+ const center=bounds.getCenter(new THREE.Vector3());
+ if(!Number.isFinite(size.y)||size.y<=0)throw new Error("Invalid GLB bounds: "+spec.name);
+ return {name:spec.name,scene:root,size,center,minY:bounds.min.y};
+}
+
+function clearTreePlaceholder(tree){
+ for(const child of [...tree.group.children]){
+  child.traverse(obj=>{
+   if(obj.isMesh&&obj.geometry)obj.geometry.dispose();
+  });
+ }
+ tree.group.clear();
+}
+
+function addTreeAsset(tree,template){
+ if(!tree||!template)return;
+ clearTreePlaceholder(tree);
+ const model=template.scene.clone(true);
+ const targetHeight=template.name==="tree_pine"?5.15:4.65;
+ const variation=.88+Math.random()*.24;
+ const scale=(targetHeight/template.size.y)*variation;
+ model.scale.setScalar(scale);
+ model.position.set(
+  -template.center.x*scale,
+  -template.minY*scale,
+  -template.center.z*scale
+ );
+ model.rotation.y=Math.random()*Math.PI*2;
+ tree.group.add(model);
+ tree.assetModel=model;
+ tree.height=targetHeight*variation;
+}
+
+function addRockAsset(rock,template){
+ if(!rock||!template)return;
+ const model=template.scene.clone(true);
+ const footprint={
+  rock_large:1.42,
+  rock_medium:1.08,
+  rock_small:.76
+ }[template.name]||1;
+ const variation=.86+Math.random()*.28;
+ const scale=(footprint/Math.max(template.size.x,template.size.z))*variation;
+ model.scale.setScalar(scale);
+ model.position.set(
+  -template.center.x*scale,
+  -template.minY*scale-.35,
+  -template.center.z*scale
+ );
+ model.rotation.y=Math.random()*Math.PI*2;
+ rock.mesh.add(model);
+ rock.assetModel=model;
+ // Keep the original invisible collider so movement and projectile checks remain compatible.
+ const colliderMaterial=rock.mesh.material;
+ colliderMaterial.transparent=true;
+ colliderMaterial.opacity=0;
+ colliderMaterial.colorWrite=false;
+ colliderMaterial.depthWrite=false;
+ colliderMaterial.needsUpdate=true;
+ rock.mesh.castShadow=false;
+ rock.mesh.receiveShadow=false;
+}
+
+function loadEnvironmentAssets(){
+ const loader=new GLTFLoader();
+ let finished=0;
+ const finish=()=>{
+  finished++;
+  if(finished!==environmentAssetSpecs.length)return;
+  const treeVariants=environmentTemplates.tree.filter(Boolean);
+  const rockVariants=environmentTemplates.rock.filter(Boolean);
+  if(treeVariants.length){
+   for(const tree of trees){
+    const variant=treeVariants[Math.floor(Math.random()*treeVariants.length)];
+    addTreeAsset(tree,variant);
+   }
+  }
+  if(rockVariants.length){
+   for(const rock of rocks){
+    const variant=rockVariants[Math.floor(Math.random()*rockVariants.length)];
+    addRockAsset(rock,variant);
+   }
+  }
+  console.info("ENVIRONMENT GLB ASSETS READY",{
+   treeModels:treeVariants.map(asset=>asset.name),
+   rockModels:rockVariants.map(asset=>asset.name),
+   treesReplaced:treeVariants.length?trees.length:0,
+   rocksReplaced:rockVariants.length?rocks.length:0
+  });
+ };
+ for(const spec of environmentAssetSpecs){
+  loader.load(spec.url,gltf=>{
+   try{
+    environmentTemplates[spec.kind][spec.index]=makeEnvironmentTemplate(gltf,spec);
+   }catch(error){
+    console.warn("Environment model setup failed:",spec.name,error);
+   }
+   finish();
+  },undefined,error=>{
+   console.warn("Environment model unavailable; keeping fallback:",spec.name,error);
+   finish();
+  });
+ }
+}
+loadEnvironmentAssets();
 
 /* EFFECTS */
 
@@ -2370,13 +2514,18 @@ function update(dt){
 
  /* TREE FALL ANIMATION + LANDING IMPACT */
  for(const t of trees){
+  if(!t.falling&&!t.broken&&t.assetModel){
+   const wind=clock.elapsedTime*.72+t.windPhase;
+   t.assetModel.rotation.z=Math.sin(wind)*.009;
+   t.assetModel.rotation.x=Math.cos(wind*.8)*.005;
+  }
   if(!t.falling)continue;
   t.group.quaternion.slerp(t.fallTarget,1-Math.exp(-5.5*dt));
   if(t.group.quaternion.angleTo(t.fallTarget)<.025){
    t.falling=false;
    if(!t.impactEmitted){
     t.impactEmitted=true;
-    const tip=t.group.localToWorld(new THREE.Vector3(0,3.1,0));
+    const tip=t.group.localToWorld(new THREE.Vector3(0,t.height||3.1,0));
     const landing=new THREE.Vector3(tip.x,.075,tip.z);
     const ring=new THREE.Mesh(
      new THREE.TorusGeometry(.38,.035,6,28),
