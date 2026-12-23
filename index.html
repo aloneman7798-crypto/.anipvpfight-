@@ -1082,7 +1082,7 @@ function createTree(x,z){
  }
 
  trees.push({
-  group:g,trunk,crown,broken:false,falling:false,
+  group:g,trunk,crown,broken:false,falling:false,impactEmitted:false,
   fallTarget:new THREE.Quaternion()
  });
 }
@@ -1197,6 +1197,7 @@ function toppleTree(tree,dx,dz,power=1){
  if(!tree||tree.broken)return;
  tree.broken=true;
  tree.falling=true;
+ tree.impactEmitted=false;
  const push=new THREE.Vector3(dx,0,dz);
  if(push.lengthSq()<.001)push.set(1,0,0);
  push.normalize();
@@ -1209,31 +1210,50 @@ function toppleTree(tree,dx,dz,power=1){
  root.rotation.x=Math.PI/2;
  root.position.set(tree.group.position.x,.07,tree.group.position.z);
  addEffect(root,4,"rootdust");
- for(let i=0;i<5;i++){
+ emitSparks(root.position,0x9b8064,7,2.1);
+ for(let i=0;i<6;i++){
   const dust=new THREE.Mesh(
    new THREE.SphereGeometry(.12+Math.random()*.1,6,5),
    new THREE.MeshBasicMaterial({color:0x8b765d,transparent:true,opacity:.65})
   );
-  dust.position.set(tree.group.position.x+(Math.random()-.5)*.6,.15,tree.group.position.z+(Math.random()-.5)*.6);
-  addEffect(dust,.8,"dust",{velocity:new THREE.Vector3((Math.random()-.5)*1.5,1+Math.random()*1.5,(Math.random()-.5)*1.5)});
+  dust.position.set(tree.group.position.x+(Math.random()-.5)*.65,.15,tree.group.position.z+(Math.random()-.5)*.65);
+  addEffect(dust,.95,"dust",{velocity:new THREE.Vector3((Math.random()-.5)*1.8,.8+Math.random()*1.8,(Math.random()-.5)*1.8)});
  }
 }
 
-function breakRock(rock){
+function breakRock(rock,impulse=new THREE.Vector3()){
  if(!rock||rock.broken)return;
  rock.broken=true;
  const center=rock.mesh.position.clone();
- const material=new THREE.MeshStandardMaterial({color:0x77717c,roughness:1});
- for(let i=0;i<5;i++){
-  const shard=new THREE.Mesh(new THREE.DodecahedronGeometry(.16+Math.random()*.16,0),material.clone());
+ const baseMaterial=new THREE.MeshStandardMaterial({color:0x77717c,roughness:1});
+ for(let i=0;i<7;i++){
+  const shard=new THREE.Mesh(new THREE.DodecahedronGeometry(.14+Math.random()*.2,0),baseMaterial.clone());
   shard.position.copy(center);
-  addEffect(shard,3.2,"debris",{
-   velocity:new THREE.Vector3((Math.random()-.5)*7,2+Math.random()*5,(Math.random()-.5)*7)
+  const velocity=new THREE.Vector3(
+   (Math.random()-.5)*7+impulse.x*.28,
+   1.8+Math.random()*5+Math.max(0,impulse.y)*.18,
+   (Math.random()-.5)*7+impulse.z*.28
+  );
+  addEffect(shard,2.8+Math.random()*.7,"debris",{
+   velocity,
+   angularVelocity:new THREE.Vector3((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9),
+   bounceCount:0
   });
+ }
+ baseMaterial.dispose();
+ emitSparks(center,0xc9c5d5,9,2.8);
+ for(let i=0;i<3;i++){
+  const dust=new THREE.Mesh(
+   new THREE.SphereGeometry(.13+Math.random()*.12,6,5),
+   new THREE.MeshBasicMaterial({color:0x8e8997,transparent:true,opacity:.45})
+  );
+  dust.position.set(center.x+(Math.random()-.5)*.4,.22,center.z+(Math.random()-.5)*.4);
+  addEffect(dust,.7,"dust",{velocity:new THREE.Vector3((Math.random()-.5)*1.2,.7+Math.random(),(Math.random()-.5)*1.2)});
  }
  scene.remove(rock.mesh);
  rock.mesh.geometry.dispose();
- rock.mesh.material.dispose();
+ if(Array.isArray(rock.mesh.material))rock.mesh.material.forEach(m=>m.dispose());
+ else rock.mesh.material.dispose();
 }
 
 function createGroundCracks(pos,radius=3){
@@ -1665,10 +1685,11 @@ function meleeAttack(){
   const dx=r.mesh.position.x-hitPoint.x;
   const dz=r.mesh.position.z-hitPoint.z;
   const d=Math.hypot(dx,dz);
-  if(d<1.35)breakRock(r);
+  if(d<1.35)breakRock(r,direction.clone().multiplyScalar(5));
   else if(d<3){
    const n=d||1;
    r.velocity.add(new THREE.Vector3(dx/n*5,3.5,dz/n*5));
+   emitSparks(r.mesh.position,0xc9c5d5,3,1.6);
   }
  }
  for(const t of trees){
@@ -2289,17 +2310,28 @@ function update(dt){
   let hit=false;
 
   for(const tree of trees){
-
    if(tree.broken)continue;
-
    const center=tree.group.position.clone();
    center.y=1.8;
-
    if(p.mesh.position.distanceTo(center)<1.2){
-
     explosion(p.mesh.position.clone());
     hit=true;
     break;
+   }
+  }
+
+  // Projectiles now collide with loose rocks as well as trees and the ground.
+  if(!hit){
+   for(const rock of rocks){
+    if(rock.broken)continue;
+    const radius=rock.mesh.geometry.boundingSphere?.radius||.65;
+    if(p.mesh.position.distanceTo(rock.mesh.position)<radius+.48){
+     const impactPoint=p.mesh.position.clone();
+     explosion(impactPoint);
+     breakRock(rock,p.velocity.clone().multiplyScalar(.22));
+     hit=true;
+     break;
+    }
    }
   }
 
@@ -2335,11 +2367,33 @@ function update(dt){
   }
  }
 
- /* TREE FALL ANIMATION */
+ /* TREE FALL ANIMATION + LANDING IMPACT */
  for(const t of trees){
   if(!t.falling)continue;
   t.group.quaternion.slerp(t.fallTarget,1-Math.exp(-5.5*dt));
-  if(t.group.quaternion.angleTo(t.fallTarget)<.025)t.falling=false;
+  if(t.group.quaternion.angleTo(t.fallTarget)<.025){
+   t.falling=false;
+   if(!t.impactEmitted){
+    t.impactEmitted=true;
+    const tip=t.group.localToWorld(new THREE.Vector3(0,3.1,0));
+    const landing=new THREE.Vector3(tip.x,.075,tip.z);
+    const ring=new THREE.Mesh(
+     new THREE.TorusGeometry(.38,.035,6,28),
+     new THREE.MeshBasicMaterial({color:0x9c8060,transparent:true,opacity:.7})
+    );
+    ring.rotation.x=Math.PI/2;
+    ring.position.copy(landing);
+    addEffect(ring,.65,"impactring");
+    for(let n=0;n<5;n++){
+     const puff=new THREE.Mesh(
+      new THREE.SphereGeometry(.10+Math.random()*.12,6,5),
+      new THREE.MeshBasicMaterial({color:0x8b765d,transparent:true,opacity:.5})
+     );
+     puff.position.set(landing.x+(Math.random()-.5)*.9,.12,landing.z+(Math.random()-.5)*.9);
+     addEffect(puff,.8,"dust",{velocity:new THREE.Vector3((Math.random()-.5)*1.8,.7+Math.random()*1.2,(Math.random()-.5)*1.8)});
+    }
+   }
+  }
  }
 
  /* ROCK PHYSICS */
@@ -2394,20 +2448,24 @@ function update(dt){
   }
 
   if(e.kind==="debris"){
-
    e.velocity.y-=12*dt;
    e.mesh.position.addScaledVector(e.velocity,dt);
-
-   e.mesh.rotation.x+=dt*2;
-   e.mesh.rotation.z+=dt*1.5;
-
+   if(e.angularVelocity){
+    e.mesh.rotation.x+=e.angularVelocity.x*dt;
+    e.mesh.rotation.y+=e.angularVelocity.y*dt;
+    e.mesh.rotation.z+=e.angularVelocity.z*dt;
+   }else{
+    e.mesh.rotation.x+=dt*2;
+    e.mesh.rotation.z+=dt*1.5;
+   }
    if(e.mesh.position.y<.12){
-
     e.mesh.position.y=.12;
-    e.velocity.y=Math.abs(e.velocity.y)*.3;
-
-    e.velocity.x*=.7;
-    e.velocity.z*=.7;
+    e.bounceCount=(e.bounceCount||0)+1;
+    if(e.bounceCount<=2&&Math.abs(e.velocity.y)>1.15)e.velocity.y=Math.abs(e.velocity.y)*.22;
+    else e.velocity.y=0;
+    e.velocity.x*=.62;
+    e.velocity.z*=.62;
+    if(e.angularVelocity)e.angularVelocity.multiplyScalar(.58);
    }
   }
 
@@ -2419,9 +2477,12 @@ function update(dt){
   }
 
   if(e.kind==="ring"){
-
    e.mesh.scale.setScalar(1+(1-k)*7);
    e.mesh.material.opacity=k;
+  }
+  if(e.kind==="impactring"){
+   e.mesh.scale.setScalar(1+(1-k)*4.5);
+   e.mesh.material.opacity=.7*k;
   }
 
   if(e.kind==="slash"){
