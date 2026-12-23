@@ -2327,8 +2327,9 @@ function update(dt){
     const radius=rock.mesh.geometry.boundingSphere?.radius||.65;
     if(p.mesh.position.distanceTo(rock.mesh.position)<radius+.48){
      const impactPoint=p.mesh.position.clone();
-     explosion(impactPoint);
+     // Break the direct hit first so it receives the projectile's directional impulse.
      breakRock(rock,p.velocity.clone().multiplyScalar(.22));
+     explosion(impactPoint);
      hit=true;
      break;
     }
