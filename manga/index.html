@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090909"><title>چشم آخر جهان | مانگا</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090909;color:#eee;font-family:Tahoma,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#101010ee;border-bottom:1px solid #333;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:18px;margin:0}header small{color:#aaa}.wrap{max-width:900px;margin:auto;padding:22px 14px 60px}
+.intro{text-align:center;padding:26px 8px}.intro h2{font-size:26px;margin:0 0 10px}.intro p{color:#aaa;line-height:2;margin:0}
+.page{background:#171717;border:1px solid #444;padding:8px;margin:18px auto;max-width:760px;box-shadow:0 14px 40px #000}
+svg{display:block;width:100%;height:auto;background:#fff}.caption{font-size:13px;color:#aaa;text-align:center;padding:10px}
+.controls{display:flex;gap:12px;justify-content:center;align-items:center;margin:20px}.controls button{background:#eee;color:#111;border:0;border-radius:6px;padding:12px 20px;font-weight:bold}
+.controls button:disabled{opacity:.35}.counter{color:#aaa;font-size:13px}
+footer{text-align:center;color:#666;font-size:12px;padding:20px}
+</style></head>
+<body>
+<header><h1>چشمِ آخر جهان</h1><small>فصل اول · صفحه ۱</small></header>
+<main class="wrap"><section class="intro"><h2>پیش‌درآمد: وقتی آسمان پلک زد</h2><p>در جهانی که ستاره‌ها خاموش شده‌اند، آخرین نگهبان در برابر چیزی ایستاده که حتی نامش از حافظهٔ جهان پاک شده است.</p></section>
+<div class="page" id="page">
+<svg viewBox="0 0 800 1160" role="img" aria-label="صفحه مانگای سیاه و سفید: قهرمان در برابر چشم کیهانی و موجودی عظیم">
+<defs>
+ <radialGradient id="sky"><stop stop-color="#777"/><stop offset=".58" stop-color="#222"/><stop offset="1" stop-color="#050505"/></radialGradient>
+ <radialGradient id="glow"><stop stop-color="#fff"/><stop offset=".25" stop-color="#ddd"/><stop offset=".48" stop-color="#777"/><stop offset=".7" stop-color="#111"/><stop offset="1" stop-color="#000"/></radialGradient>
+ <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#777"/></pattern>
+ <filter id="rough"><feTurbulence baseFrequency=".7" numOctaves="2" seed="8" type="fractalNoise" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2"/></filter>
+</defs>
+<!-- top splash -->
+<rect x="4" y="4" width="792" height="365" fill="url(#sky)" stroke="#080808" stroke-width="8"/>
+<circle cx="405" cy="155" r="145" fill="none" stroke="#ddd" stroke-width="17" opacity=".8"/>
+<circle cx="405" cy="155" r="127" fill="url(#glow)" stroke="#fff" stroke-width="4"/>
+<circle cx="405" cy="155" r="66" fill="#020202"/>
+<g fill="none" stroke="#fff" opacity=".8">
+ <path d="M265 155Q405 -5 545 155Q405 315 265 155Z" stroke-width="3"/>
+ <path d="M280 155Q405 30 530 155Q405 280 280 155Z" stroke-width="1"/>
+ <path d="M405 20L405 88M405 222L405 290M270 155L337 155M473 155L540 155"/>
+ <path d="M305 65q25 -32 48 0t48 0t48 0t48 0t48 0" />
+ <path d="M290 220q30 -30 60 0t60 0t60 0t60 0t60 0"/>
+</g>
+<g fill="#fff"><circle cx="316" cy="80" r="4"/><circle cx="489" cy="83" r="3"/><circle cx="340" cy="239" r="4"/><circle cx="465" cy="235" r="3"/></g>
+<path d="M0 330L130 300 180 345 250 310 300 365 0 365Z" fill="#050505"/>
+<path d="M560 365L615 318 650 345 705 290 800 350 800 370Z" fill="#050505"/>
+<!-- lone hero silhouette -->
+<path d="M175 305l-12 -80 18 -38 28 -8 22 22 8 104-24 0-5-70-12 0-4 70Z" fill="#050505"/>
+<path d="M184 214l-50 30 24 68 35-39 25 40 42-69-42-34Z" fill="#111" stroke="#ddd" stroke-width="2"/>
+<path d="M175 194l18-25 24 24-7 23-25 0Z" fill="#080808"/>
+<path d="M6 4L794 4 794 365 6 365Z" fill="none" stroke="#111" stroke-width="8"/>
+<!-- mid panels -->
+<rect x="4" y="380" width="390" height="245" fill="#ddd" stroke="#080808" stroke-width="8"/>
+<rect x="406" y="380" width="390" height="245" fill="#111" stroke="#080808" stroke-width="8"/>
+<!-- hero closeup -->
+<path d="M35 610Q80 455 190 400Q280 390 360 485L375 620Z" fill="#171717"/>
+<path d="M72 545Q120 430 206 420L300 465 260 555 150 600Z" fill="#aaa" stroke="#111" stroke-width="7"/>
+<path d="M85 495Q160 415 255 445L300 480 240 500 170 480 110 530Z" fill="#050505"/>
+<path d="M160 520l70-25 36 15-52 15Z" fill="#111"/>
+<path d="M180 550l95-18" stroke="#111" stroke-width="5"/>
+<!-- eye panel -->
+<circle cx="602" cy="500" r="100" fill="url(#glow)" stroke="#eee" stroke-width="5"/>
+<circle cx="602" cy="500" r="44" fill="#000"/>
+<g stroke="#fff" stroke-width="2" opacity=".8"><path d="M490 500Q602 370 714 500Q602 630 490 500Z" fill="none"/><path d="M505 500L550 500M655 500L700 500M602 390L602 450M602 550L602 610"/></g>
+<!-- bottom splash -->
+<rect x="4" y="637" width="792" height="515" fill="url(#sky)" stroke="#080808" stroke-width="8"/>
+<g fill="none" stroke="#eee" opacity=".85"><ellipse cx="410" cy="850" rx="310" ry="180" stroke-width="5"/><ellipse cx="410" cy="850" rx="260" ry="145" stroke-width="2"/><path d="M90 850Q410 560 730 850Q410 1140 90 850Z" stroke-width="3"/></g>
+<!-- colossal being -->
+<path d="M305 1135L290 960 250 880 305 790 355 735 450 725 520 800 565 900 520 1135Z" fill="#050505" stroke="#aaa" stroke-width="5"/>
+<path d="M350 785L380 745 420 745 455 785 440 835 370 835Z" fill="#ddd" stroke="#111" stroke-width="7"/>
+<circle cx="405" cy="790" r="19" fill="#050505" stroke="#fff" stroke-width="4"/>
+<path d="M330 850L280 950 220 1020M480 850L550 940 620 1000" stroke="#eee" stroke-width="18" fill="none"/>
+<g stroke="#fff" stroke-width="4" fill="none"><path d="M385 835L345 925 385 980 350 1080M425 835L470 920 430 990 475 1080"/><path d="M310 900L365 875 405 920 455 875 510 920"/></g>
+<!-- tiny hero -->
+<path d="M110 1095l-8-72 15-25 25 0 14 25-8 72Z" fill="#050505" stroke="#ddd" stroke-width="2"/>
+<path d="M115 1000l-30 20 15 50 22-25 25 25 24-50-30-20Z" fill="#111" stroke="#ddd" stroke-width="2"/>
+<path d="M0 1145L800 1145" stroke="#fff" stroke-width="4"/>
+<g fill="#fff"><circle cx="180" cy="780" r="3"/><circle cx="680" cy="720" r="4"/><circle cx="130" cy="920" r="3"/><circle cx="700" cy="1050" r="4"/></g>
+</svg></div>
+<div class="caption">پایان صفحهٔ اول · ادامه دارد…</div>
+<div class="controls"><button id="prev" disabled>قبلی</button><span class="counter">صفحه ۱ از ۱</span><button id="next" disabled>بعدی</button></div>
+<footer>یک مانگای مستقل و اورجینال · ساخته‌شده برای مطالعه در موبایل</footer>
+</main></body></html>
