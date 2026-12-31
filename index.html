@@ -1780,6 +1780,113 @@ for(let i=0;i<45;i++){
  createRock(Math.cos(a)*r,Math.sin(a)*r);
 }
 
+/* VOLUMETRIC SUN SHAFTS: crossed soft beams scattered through the tree canopy. */
+const volumetricLightPositions=[];
+const volumetricLightUVs=[];
+const volumetricLightIntensities=[];
+const volumetricLightPhases=[];
+const volumetricLightIndices=[];
+const sunRayDirection=sun.position.clone().normalize();
+const raySideA=new THREE.Vector3().crossVectors(sunRayDirection,new THREE.Vector3(0,1,0)).normalize();
+const raySideB=new THREE.Vector3().crossVectors(sunRayDirection,raySideA).normalize();
+const selectedRayTrees=trees.filter((tree,index)=>index%5===0).slice(0,13);
+function appendVolumetricRay(base,top,widthBottom,widthTop,intensity,phase,side){
+ const baseLeft=base.clone().addScaledVector(side,-widthBottom*.5);
+ const baseRight=base.clone().addScaledVector(side,widthBottom*.5);
+ const topLeft=top.clone().addScaledVector(side,-widthTop*.5);
+ const topRight=top.clone().addScaledVector(side,widthTop*.5);
+ const start=volumetricLightPositions.length/3;
+ for(const [point,u,v] of [
+  [baseLeft,0,0],[baseRight,1,0],[topRight,1,1],[topLeft,0,1]
+ ]){
+  volumetricLightPositions.push(point.x,point.y,point.z);
+  volumetricLightUVs.push(u,v);
+  volumetricLightIntensities.push(intensity);
+  volumetricLightPhases.push(phase);
+ }
+ volumetricLightIndices.push(start,start+1,start+2,start,start+2,start+3);
+}
+selectedRayTrees.forEach((tree,index)=>{
+ const base=tree.group.position.clone();
+ base.y=.16;
+ const treeHeight=Math.max(4.4,tree.height||4.5);
+ const rayLength=(treeHeight+5.5)/Math.max(.35,sunRayDirection.y);
+ const top=base.clone().addScaledVector(sunRayDirection,rayLength);
+ const widthBottom=1.25+(index%4)*.42;
+ const widthTop=.12+(index%3)*.06;
+ const intensity=.34+(index%4)*.045;
+ const phase=index*1.73;
+ // Two crossed transparent planes give the shaft volume from multiple camera angles.
+ appendVolumetricRay(base,top,widthBottom,widthTop,intensity,phase,raySideA);
+ appendVolumetricRay(base,top,widthBottom*.82,widthTop*.82,intensity*.86,phase+.8,raySideB);
+});
+const volumetricLightGeometry=new THREE.BufferGeometry();
+volumetricLightGeometry.setAttribute("position",new THREE.Float32BufferAttribute(volumetricLightPositions,3));
+volumetricLightGeometry.setAttribute("uv",new THREE.Float32BufferAttribute(volumetricLightUVs,2));
+volumetricLightGeometry.setAttribute("aIntensity",new THREE.Float32BufferAttribute(volumetricLightIntensities,1));
+volumetricLightGeometry.setAttribute("aPhase",new THREE.Float32BufferAttribute(volumetricLightPhases,1));
+volumetricLightGeometry.setIndex(volumetricLightIndices);
+volumetricLightGeometry.computeBoundingSphere();
+const volumetricLightMaterial=new THREE.ShaderMaterial({
+ uniforms:{uTime:{value:0},uStrength:{value:.62},uTint:{value:new THREE.Color(0xffedc9)}},
+ vertexShader:`
+  attribute float aIntensity;
+  attribute float aPhase;
+  varying vec2 vUv;
+  varying float vIntensity;
+  varying float vPhase;
+  void main(){
+   vUv=uv;
+   vIntensity=aIntensity;
+   vPhase=aPhase;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  }
+ `,
+ fragmentShader:`
+  uniform float uTime;
+  uniform float uStrength;
+  uniform vec3 uTint;
+  varying vec2 vUv;
+  varying float vIntensity;
+  varying float vPhase;
+  void main(){
+   float across=abs(vUv.x-.5)*2.0;
+   float core=exp(-across*across*6.5);
+   float edge=1.0-smoothstep(.56,1.0,across);
+   float enter=smoothstep(0.0,.13,vUv.y);
+   float exitFade=1.0-smoothstep(.74,1.0,vUv.y);
+   float flicker=.94+.06*sin(uTime*.72+vPhase+vUv.y*19.0);
+   float alpha=core*edge*enter*exitFade*vIntensity*uStrength*flicker;
+   if(alpha<.003)discard;
+   vec3 color=mix(uTint,vec3(1.0),core*.18);
+   gl_FragColor=vec4(color*alpha,alpha);
+  }
+ `,
+ transparent:true,
+ depthWrite:false,
+ depthTest:true,
+ side:THREE.DoubleSide,
+ blending:THREE.AdditiveBlending,
+ toneMapped:false,
+ fog:false
+});
+const volumetricLightField=new THREE.Mesh(volumetricLightGeometry,volumetricLightMaterial);
+volumetricLightField.frustumCulled=false;
+volumetricLightField.renderOrder=3;
+scene.add(volumetricLightField);
+let volumetricRayCount=8;
+let volumetricStrength=.62;
+function setVolumetricQuality(count,strength){
+ volumetricRayCount=THREE.MathUtils.clamp(Math.round(count),0,selectedRayTrees.length);
+ volumetricStrength=Math.max(0,strength);
+ volumetricLightGeometry.setDrawRange(0,volumetricRayCount*12);
+ volumetricLightMaterial.uniforms.uStrength.value=volumetricStrength;
+ volumetricLightField.visible=volumetricRayCount>0&&!domainEnvironmentHidden;
+}
+function updateVolumetricLight(dt){
+ volumetricLightMaterial.uniforms.uTime.value+=dt;
+}
+
 /* One instanced draw call provides soft ground-contact AO for every tree and rock. */
 const ambientOcclusionMaterial=new THREE.MeshBasicMaterial({
  color:0xffffff,map:contactAOTexture,transparent:true,opacity:.34,
@@ -2803,6 +2910,7 @@ function setDomainEnvironment(hidden){
  puddleReflector.visible=!hidden&&adaptiveReflections;
  puddleBase.visible=!hidden&&!adaptiveReflections;
  puddleBank.visible=!hidden;
+ volumetricLightField.visible=!hidden&&volumetricRayCount>0;
  domainFloorGlow.material.opacity=hidden ? 0.18 : 0;
 }
 function toggleDomain(){
@@ -3061,6 +3169,7 @@ function update(dt){
 
  updateIdleHandMotion(dt);
  updateParticles(dt);
+ updateVolumetricLight(dt);
 
  for(const cloud of clouds){
   cloud.position.x+=cloud.userData.drift*dt;
