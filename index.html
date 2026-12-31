@@ -404,6 +404,9 @@ function createProceduralNoiseTexture(size=128){
  return texture;
 }
 const proceduralNoiseTexture=createProceduralNoiseTexture();
+const groundNoiseTexture=proceduralNoiseTexture.clone();
+groundNoiseTexture.repeat.set(28,28);
+groundNoiseTexture.needsUpdate=true;
 
  /* GROUND */
 
@@ -411,8 +414,8 @@ const ground=new THREE.Mesh(
  new THREE.PlaneGeometry(200,200),
  new THREE.MeshStandardMaterial({
   color:0x25212b,
-  map:proceduralNoiseTexture,
-  bumpMap:proceduralNoiseTexture,
+  map:groundNoiseTexture,
+  bumpMap:groundNoiseTexture,
   bumpScale:.075,
   roughness:1
  })
