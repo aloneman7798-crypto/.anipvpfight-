@@ -91,6 +91,34 @@ button{
  color:#eee;font-size:10px;letter-spacing:1px;touch-action:pan-x;
 }
 #cameraSensitivity{width:78px;height:18px;accent-color:#c58aff;touch-action:pan-x;}
+#graphicsButton{
+ position:fixed;top:111px;right:15px;z-index:9;padding:9px 13px;font-size:11px;
+ background:#25113ddd;border:1px solid #d5a1ff;color:#fff;border-radius:10px;
+ box-shadow:0 0 12px #8c26e8;letter-spacing:.7px;
+}
+#graphicsOverlay{
+ position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+ padding:18px;background:rgba(3,3,12,.76);backdrop-filter:blur(8px);
+}
+#graphicsOverlay.open{display:flex;}
+#graphicsPanel{
+ width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 36px);overflow:auto;
+ padding:19px;border:1px solid #bb82ff;border-radius:18px;
+ background:linear-gradient(155deg,rgba(42,22,67,.98),rgba(8,10,26,.98));
+ color:#fff;box-shadow:0 0 34px rgba(151,65,255,.32);
+}
+#graphicsPanel h2{margin:0;font-size:20px;letter-spacing:1px;}
+#graphicsPanel .graphicsHint{margin:9px 0 15px;color:#cbbddd;font-size:12px;line-height:1.55;}
+#graphicsChoices{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.qualityOption{
+ min-height:67px;padding:10px 9px;text-align:left;border:1px solid #73528e;
+ border-radius:11px;background:rgba(22,15,40,.9);box-shadow:none;
+}
+.qualityOption strong{display:block;font-size:13px;margin-bottom:4px;}
+.qualityOption span{display:block;font-size:10px;color:#d0c4df;font-weight:400;}
+.qualityOption.active{border:2px solid #d8aaff;background:linear-gradient(135deg,#67389a,#301b50);box-shadow:0 0 15px #923cff66;}
+#qualityAuto{grid-column:span 2;min-height:53px;}
+#graphicsClose{width:100%;margin-top:13px;background:#1a102b;border:1px solid #7d6696;box-shadow:none;}
 #controls{
  position:fixed;
  pointer-events:none;
@@ -268,6 +296,21 @@ button{
 
 <button id="fullscreen">⛶ FULL SCREEN</button>
 <div id="cameraControl"><label for="cameraSensitivity">CAM SENS</label><input id="cameraSensitivity" type="range" min="2" max="14" value="6" step="1"></div>
+<button id="graphicsButton" type="button">⚙ GRAPHICS: AUTO</button>
+<div id="graphicsOverlay" aria-hidden="true">
+ <section id="graphicsPanel" role="dialog" aria-modal="true" aria-labelledby="graphicsTitle">
+  <h2 id="graphicsTitle">GRAPHICS SETTINGS</h2>
+  <p class="graphicsHint">Choose the visual quality yourself. Manual modes stay fixed and will not be lowered automatically.</p>
+  <div id="graphicsChoices">
+   <button class="qualityOption" data-quality="low" type="button"><strong>LOW</strong><span>Best performance</span></button>
+   <button class="qualityOption" data-quality="medium" type="button"><strong>MEDIUM</strong><span>Balanced quality</span></button>
+   <button class="qualityOption" data-quality="high" type="button"><strong>HIGH</strong><span>More detail + shadows</span></button>
+   <button class="qualityOption" data-quality="ultra" type="button"><strong>ULTRA</strong><span>Maximum available quality</span></button>
+   <button class="qualityOption" id="qualityAuto" data-quality="auto" type="button"><strong>AUTO</strong><span>Adjusts quality to maintain FPS</span></button>
+  </div>
+  <button id="graphicsClose" type="button">CLOSE</button>
+ </section>
+</div>
 
 <div id="crosshair"></div>
 <div id="speedLines"></div>
@@ -2617,8 +2660,8 @@ function update(dt){
  domainOuterRings.forEach(ring=>{ring.material.opacity=0;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
- scene.fog.near=THREE.MathUtils.lerp(62,9,domainTransition);
- scene.fog.far=THREE.MathUtils.lerp(175,82,domainTransition);
+ scene.fog.near=THREE.MathUtils.lerp(graphicsFogNear,9,domainTransition);
+ scene.fog.far=THREE.MathUtils.lerp(graphicsFogFar,82,domainTransition);
  ground.material.color.copy(normalGroundColor).lerp(domainGroundColor,domainTransition);
  const gridM=Array.isArray(grid.material)?grid.material:[grid.material];
  if(gridM[0])gridM[0].color.copy(normalGridMain).lerp(domainGridMain,domainTransition);
@@ -3096,7 +3139,93 @@ function update(dt){
 let qualitySampleTime=0;
 let qualitySampleFrames=0;
 let adaptiveShadows=true;
+let graphicsMode="auto";
+let graphicsFogNear=62;
+let graphicsFogFar=175;
 let cameraBobTime=0;
+
+const graphicsPresets={
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,grass:.38,fogNear:35,fogFar:105},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,grass:.62,fogNear:48,fogFar:135},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,grass:.84,fogNear:62,fogFar:175},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,grass:1,fogNear:62,fogFar:190}
+};
+function applyGraphicsPreset(mode){
+ if(mode!=="auto"&&!graphicsPresets[mode])return;
+ graphicsMode=mode;
+ if(mode==="auto"){
+  currentPixelRatio=maxPixelRatio;
+  adaptiveShadows=true;
+  graphicsFogNear=62;graphicsFogFar=175;
+  renderer.shadowMap.enabled=true;
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);
+  grass.count=grassCount;
+ }else{
+  const preset=graphicsPresets[mode];
+  currentPixelRatio=Math.min(maxPixelRatio,preset.pixelRatio);
+  adaptiveShadows=preset.shadows;
+  graphicsFogNear=preset.fogNear;graphicsFogFar=preset.fogFar;
+  renderer.shadowMap.enabled=preset.shadows;
+  sun.castShadow=preset.shadows;
+  sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
+  grass.count=Math.max(0,Math.min(grassCount,Math.round(grassCount*preset.grass)));
+ }
+ sun.shadow.map?.dispose();
+ sun.shadow.map=null;
+ sun.shadow.needsUpdate=true;
+ sun.shadow.camera.updateProjectionMatrix();
+ renderer.setPixelRatio(currentPixelRatio);
+ renderer.setSize(innerWidth,innerHeight,false);
+ renderer.shadowMap.needsUpdate=true;
+ qualitySampleTime=0;qualitySampleFrames=0;
+ const fpsElement=document.getElementById("fpsValue");
+ if(fpsElement)fpsElement.dataset.lastValue=fpsElement.textContent;
+ const label=mode.toUpperCase();
+ document.getElementById("qualityValue").textContent=label;
+ document.getElementById("graphicsButton").textContent="⚙ GRAPHICS: "+label;
+ document.querySelectorAll(".qualityOption").forEach(button=>{
+  const selected=button.dataset.quality===mode;
+  button.classList.toggle("active",selected);
+  button.setAttribute("aria-pressed",selected?"true":"false");
+ });
+ try{localStorage.setItem("hp-graphics-mode",mode);}catch(_){}
+}
+const graphicsOverlay=document.getElementById("graphicsOverlay");
+document.getElementById("graphicsButton").addEventListener("click",()=>{
+ graphicsOverlay.classList.add("open");
+ graphicsOverlay.setAttribute("aria-hidden","false");
+});
+document.getElementById("graphicsClose").addEventListener("click",()=>{
+ graphicsOverlay.classList.remove("open");
+ graphicsOverlay.setAttribute("aria-hidden","true");
+});
+graphicsOverlay.addEventListener("click",event=>{
+ if(event.target===graphicsOverlay){
+  graphicsOverlay.classList.remove("open");
+  graphicsOverlay.setAttribute("aria-hidden","true");
+ }
+});
+document.querySelectorAll(".qualityOption").forEach(button=>{
+ button.addEventListener("click",()=>{
+  applyGraphicsPreset(button.dataset.quality);
+  if(button.dataset.quality!=="auto"){
+   graphicsOverlay.classList.remove("open");
+   graphicsOverlay.setAttribute("aria-hidden","true");
+  }
+ });
+});
+window.addEventListener("keydown",event=>{
+ if(event.key==="Escape"&&graphicsOverlay.classList.contains("open")){
+  graphicsOverlay.classList.remove("open");
+  graphicsOverlay.setAttribute("aria-hidden","true");
+ }
+});
+try{
+ const savedGraphicsMode=localStorage.getItem("hp-graphics-mode");
+ if(savedGraphicsMode&&savedGraphicsMode!=="auto"&&graphicsPresets[savedGraphicsMode])applyGraphicsPreset(savedGraphicsMode);
+ else applyGraphicsPreset("auto");
+}catch(_){applyGraphicsPreset("auto");}
 function updateAdaptiveQuality(realDelta){
  if(!running||!Number.isFinite(realDelta)||realDelta<=0)return;
  qualitySampleTime+=realDelta;
@@ -3107,6 +3236,12 @@ function updateAdaptiveQuality(realDelta){
  const fpsElement=document.getElementById("fpsValue");
  const qualityElement=document.getElementById("qualityValue");
  if(fpsElement)fpsElement.textContent=String(Math.round(fps));
+
+ // Manual presets are intentionally locked; only AUTO is allowed to change quality.
+ if(graphicsMode!=="auto"){
+  qualitySampleTime=0;qualitySampleFrames=0;
+  return;
+ }
 
  let resolutionChanged=false;
  if(fps<38&&currentPixelRatio>.82){
@@ -3129,6 +3264,7 @@ function updateAdaptiveQuality(realDelta){
   renderer.shadowMap.enabled=true;
  }
  if(qualityElement)qualityElement.textContent=adaptiveShadows?"AUTO":"AUTO LITE";
+ document.getElementById("graphicsButton").textContent="⚙ GRAPHICS: "+(adaptiveShadows?"AUTO":"AUTO LITE");
  qualitySampleTime=0;
  qualitySampleFrames=0;
 }
