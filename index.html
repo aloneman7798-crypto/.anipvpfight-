@@ -345,6 +345,7 @@ button{
 import * as THREE from "three";
 import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js";
+import { Sky } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Sky.js";
 
 // Bind START immediately, before the rest of the scene is initialized.
 const startMenu=document.getElementById("menu");
@@ -677,44 +678,40 @@ scene.add(grid);
 // The technical grid is hidden in the normal world; it remains available to the domain transition.
 grid.visible=false;
 
-/* NATURAL WORLD: procedural sky, sun, soft clouds and lightweight grass. */
-const naturalSky=new THREE.Mesh(
- new THREE.SphereGeometry(190,48,32),
- new THREE.ShaderMaterial({
-  side:THREE.BackSide,
-  depthWrite:false,
-  uniforms:{topColor:{value:new THREE.Color(0x397ec2)},horizonColor:{value:new THREE.Color(0xb9d8e8)},bottomColor:{value:new THREE.Color(0xe4d9bd)}},
-  vertexShader:`varying vec3 vWorldDirection;
-   void main(){vec4 worldPosition=modelMatrix*vec4(position,1.0);vWorldDirection=normalize(worldPosition.xyz-cameraPosition);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`varying vec3 vWorldDirection;
-   uniform vec3 topColor;uniform vec3 horizonColor;uniform vec3 bottomColor;
-   void main(){float h=normalize(vWorldDirection).y;float upper=smoothstep(-.08,.62,h);float lower=smoothstep(-.38,.05,h);vec3 c=mix(bottomColor,horizonColor,lower);c=mix(c,topColor,upper);gl_FragColor=vec4(c,1.0);}`
- })
-);
+/* HDRI SKY: physically based atmospheric scattering + PMREM image-based lighting. */
+const naturalSky=new Sky();
+naturalSky.scale.setScalar(450000);
+const skyUniforms=naturalSky.material.uniforms;
+skyUniforms["turbidity"].value=5.2;
+skyUniforms["rayleigh"].value=2.15;
+skyUniforms["mieCoefficient"].value=.0052;
+skyUniforms["mieDirectionalG"].value=.82;
+const skySunDirection=sun.position.clone().normalize();
+skyUniforms["sunPosition"].value.copy(skySunDirection);
 scene.add(naturalSky);
 
-// Sun disc and a soft radial halo, both kept lightweight and independent of post-processing.
-const sunDisc=new THREE.Mesh(
- new THREE.SphereGeometry(4.2,32,24),
- new THREE.MeshBasicMaterial({color:0xfff5d5,toneMapped:false})
-);
-sunDisc.position.set(26,36,60);
-scene.add(sunDisc);
-const haloCanvas=document.createElement("canvas");
-haloCanvas.width=haloCanvas.height=192;
-const haloCtx=haloCanvas.getContext("2d");
-const haloGradient=haloCtx.createRadialGradient(96,96,7,96,96,94);
-haloGradient.addColorStop(0,"rgba(255,250,225,1)");
-haloGradient.addColorStop(.18,"rgba(255,241,196,.72)");
-haloGradient.addColorStop(.42,"rgba(255,218,145,.24)");
-haloGradient.addColorStop(1,"rgba(255,205,120,0)");
-haloCtx.fillStyle=haloGradient;haloCtx.fillRect(0,0,192,192);
-const sunHaloTexture=new THREE.CanvasTexture(haloCanvas);
-sunHaloTexture.colorSpace=THREE.SRGBColorSpace;
-const sunHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:sunHaloTexture,color:0xffe8b3,transparent:true,opacity:.92,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false}));
-sunHalo.position.copy(sunDisc.position);
-sunHalo.scale.set(28,28,1);
-scene.add(sunHalo);
+// Bake the same atmospheric sky into a compact PMREM environment map.
+// This provides image-based ambient light and reflections for all PBR materials.
+const skyEnvironmentScene=new THREE.Scene();
+const skyEnvironment=new Sky();
+skyEnvironment.scale.setScalar(90);
+const environmentUniforms=skyEnvironment.material.uniforms;
+environmentUniforms["turbidity"].value=skyUniforms["turbidity"].value;
+environmentUniforms["rayleigh"].value=skyUniforms["rayleigh"].value;
+environmentUniforms["mieCoefficient"].value=skyUniforms["mieCoefficient"].value;
+environmentUniforms["mieDirectionalG"].value=skyUniforms["mieDirectionalG"].value;
+environmentUniforms["sunPosition"].value.copy(skySunDirection);
+skyEnvironmentScene.add(skyEnvironment);
+const skyPMREMGenerator=new THREE.PMREMGenerator(renderer);
+const skyEnvironmentTarget=skyPMREMGenerator.fromScene(skyEnvironmentScene,0,.1,100);
+scene.environment=skyEnvironmentTarget.texture;
+scene.environmentIntensity=.62;
+skyPMREMGenerator.dispose();
+skyEnvironmentScene.remove(skyEnvironment);
+skyEnvironment.geometry.dispose();
+skyEnvironment.material.dispose();
+
+// The Sky shader draws its own physically-scattered solar disc and atmospheric halo.
 
 // Soft cloud sprites use an unlit texture so they stay bright under every time-of-day light.
 const cloudCanvas=document.createElement("canvas");
@@ -2505,6 +2502,8 @@ function setDomainEnvironment(hidden){
  rocks.forEach(r=>{r.mesh.visible=!hidden;});
  ground.visible=!hidden;
  grid.visible=!hidden;
+ naturalSky.visible=!hidden;
+ clouds.forEach(cloud=>{cloud.visible=!hidden;});
  domainFloorGlow.material.opacity=hidden ? 0.18 : 0;
 }
 function toggleDomain(){
@@ -2875,6 +2874,7 @@ function update(dt){
  domainVortex.rotation.y-=dt*.025;domainVortex.rotation.z+=dt*.012;domainVortex.material.opacity=.12*domainTransition;
  domainOuterRings.forEach(ring=>{ring.material.opacity=0;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
+ scene.environmentIntensity=THREE.MathUtils.lerp(.62,.1,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
  scene.fog.near=THREE.MathUtils.lerp(graphicsFogNear,9,domainTransition);
  scene.fog.far=THREE.MathUtils.lerp(graphicsFogFar,82,domainTransition);
