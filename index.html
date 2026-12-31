@@ -582,11 +582,12 @@ function ensureAmbientOcclusionUV(geometry){
 
 /* Lightweight subsurface approximation for thin skin and foliage materials. */
 const subsurfaceMaterials=[];
+let subsurfaceQualityFactor=.78;
 function enableSubsurfaceScattering(material,strength=.22,tint=0xffc19b){
  if(!material||(!material.isMeshStandardMaterial&&!material.isMeshPhysicalMaterial)||material.userData.hpSubsurfaceEnabled)return;
  material.userData.hpSubsurfaceEnabled=true;
  material.userData.hpSubsurfaceBaseStrength=strength;
- material.userData.hpSubsurfaceStrength=strength;
+ material.userData.hpSubsurfaceStrength=strength*subsurfaceQualityFactor;
  material.userData.hpSubsurfaceTint=new THREE.Color(tint);
  const originalCompile=material.onBeforeCompile;
  material.onBeforeCompile=function(shader,rendererRef){
@@ -614,6 +615,7 @@ function enableSubsurfaceScattering(material,strength=.22,tint=0xffc19b){
  subsurfaceMaterials.push(material);
 }
 function setSubsurfaceQuality(multiplier){
+ subsurfaceQualityFactor=THREE.MathUtils.clamp(multiplier,0,1.25);
  for(const material of subsurfaceMaterials){
   material.userData.hpSubsurfaceStrength=material.userData.hpSubsurfaceBaseStrength*multiplier;
   const shader=material.userData.hpSubsurfaceShader;
