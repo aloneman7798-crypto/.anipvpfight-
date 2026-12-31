@@ -864,6 +864,7 @@ puddleReflector.onBeforeRender=function(reflectionRenderer,...args){
  const previousAutoUpdate=reflectionRenderer.shadowMap.autoUpdate;
  const previousNeedsUpdate=reflectionRenderer.shadowMap.needsUpdate;
  reflectionRenderer.shadowMap.autoUpdate=false;
+ reflectionRenderer.shadowMap.needsUpdate=false;
  try{
   return reflectorOriginalOnBeforeRender.call(this,reflectionRenderer,...args);
  }finally{
@@ -3947,6 +3948,7 @@ function updateAdaptiveQuality(realDelta){
   setParticleLimit(innerWidth<700?320:440);
   setVolumetricQuality(innerWidth<700?5:7,.48);
   renderer.shadowMap.enabled=true;
+  forceShadowRefresh=true;
  }
  if(qualityElement)qualityElement.textContent=adaptiveShadows?"AUTO":"AUTO LITE";
  document.getElementById("graphicsButton").textContent="⚙ GRAPHICS: "+(adaptiveShadows?"AUTO":"AUTO LITE");
