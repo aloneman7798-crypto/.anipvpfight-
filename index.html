@@ -1074,7 +1074,7 @@ function updateIdleHandMotion(dt){
   }
  }
  for(const [name,bone] of Object.entries(characterRigBones)){
-  const match=name.match(/^(Left|Right)Finger(\\d+)(Mid|Tip)?$/);
+  const match=name.match(/^(Left|Right)Finger(\d+)(Mid|Tip)?$/);
   if(!match)continue;
   const digit=Number(match[2]),segment=match[3]==="Tip"?2:match[3]==="Mid"?1:0;
   const phase=rigMotionTime*1.6+digit*.42+(match[1]==="Left"?.35:0)+segment*.2;
@@ -2617,8 +2617,8 @@ function update(dt){
  domainOuterRings.forEach(ring=>{ring.material.opacity=0;});
  scene.background.copy(normalSceneColor).lerp(domainSceneColor,domainTransition);
  scene.fog.color.copy(normalFogColor).lerp(domainFogColor,domainTransition);
- scene.fog.near=THREE.MathUtils.lerp(25,9,domainTransition);
- scene.fog.far=THREE.MathUtils.lerp(100,82,domainTransition);
+ scene.fog.near=THREE.MathUtils.lerp(62,9,domainTransition);
+ scene.fog.far=THREE.MathUtils.lerp(175,82,domainTransition);
  ground.material.color.copy(normalGroundColor).lerp(domainGroundColor,domainTransition);
  const gridM=Array.isArray(grid.material)?grid.material:[grid.material];
  if(gridM[0])gridM[0].color.copy(normalGridMain).lerp(domainGridMain,domainTransition);
