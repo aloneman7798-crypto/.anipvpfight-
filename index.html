@@ -531,6 +531,70 @@ function createProceduralRoughnessTexture(sourceTexture,base=.88,contrast=.12,re
  return texture;
 }
 
+/* Subtle procedural cavity map: locally recessed noise regions are darkened. */
+function createProceduralAmbientOcclusionTexture(sourceTexture,strength=.34,repeatX=1,repeatY=1){
+ const size=sourceTexture.image.width;
+ const source=sourceTexture.image.data;
+ const data=new Uint8Array(size*size*4);
+ const wrap=n=>(n+size)%size;
+ const sample=(x,y)=>source[(wrap(y)*size+wrap(x))*4]/255;
+ for(let y=0;y<size;y++){
+  for(let x=0;x<size;x++){
+   const center=sample(x,y);
+   let surrounding=0;
+   for(let oy=-1;oy<=1;oy++){
+    for(let ox=-1;ox<=1;ox++){
+     if(ox===0&&oy===0)continue;
+     surrounding+=sample(x+ox,y+oy);
+    }
+   }
+   surrounding/=8;
+   const cavity=THREE.MathUtils.clamp((surrounding-center)*8.5,0,1);
+   const fineCrease=THREE.MathUtils.clamp(Math.abs(surrounding-center)*1.6,0,1);
+   const ao=THREE.MathUtils.clamp(1-cavity*strength-fineCrease*.035,.68,1);
+   const channel=Math.round(ao*255);
+   const p=(y*size+x)*4;
+   data[p]=channel;data[p+1]=channel;data[p+2]=channel;data[p+3]=255;
+  }
+ }
+ const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+ texture.wrapS=THREE.RepeatWrapping;
+ texture.wrapT=THREE.RepeatWrapping;
+ texture.repeat.set(repeatX,repeatY);
+ texture.magFilter=THREE.LinearFilter;
+ texture.minFilter=THREE.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ texture.needsUpdate=true;
+ return texture;
+}
+
+function ensureAmbientOcclusionUV(geometry){
+ if(!geometry)return;
+ const uv=geometry.getAttribute("uv");
+ if(uv&&!geometry.getAttribute("uv2"))geometry.setAttribute("uv2",uv.clone());
+}
+
+/* Soft radial contact texture used for ground-level occlusion decals. */
+function createContactAOTexture(size=128){
+ const canvas=document.createElement("canvas");
+ canvas.width=canvas.height=size;
+ const ctx=canvas.getContext("2d");
+ const gradient=ctx.createRadialGradient(size*.5,size*.5,size*.025,size*.5,size*.5,size*.5);
+ gradient.addColorStop(0,"rgba(7,10,6,.58)");
+ gradient.addColorStop(.24,"rgba(10,13,8,.42)");
+ gradient.addColorStop(.58,"rgba(12,14,9,.16)");
+ gradient.addColorStop(1,"rgba(12,14,9,0)");
+ ctx.fillStyle=gradient;
+ ctx.fillRect(0,0,size,size);
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.magFilter=THREE.LinearFilter;
+ texture.minFilter=THREE.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.needsUpdate=true;
+ return texture;
+}
+
 const proceduralNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,4.8);
 const groundNoiseTexture=proceduralNoiseTexture.clone();
 groundNoiseTexture.repeat.set(28,28);
@@ -539,6 +603,11 @@ const groundNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,9
 groundNormalTexture.repeat.set(28,28);
 groundNormalTexture.needsUpdate=true;
 const groundRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.91,.075,20,20);
+const groundAOTexture=createProceduralAmbientOcclusionTexture(proceduralNoiseTexture,.22,18,18);
+const barkAOTexture=createProceduralAmbientOcclusionTexture(proceduralNoiseTexture,.38,2.5,4.5);
+const rockAOTexture=createProceduralAmbientOcclusionTexture(proceduralNoiseTexture,.44,2.2,2.2);
+const leafAOTexture=createProceduralAmbientOcclusionTexture(proceduralNoiseTexture,.25,3.2,3.2);
+const contactAOTexture=createContactAOTexture();
 const barkNoiseTexture=proceduralNoiseTexture.clone();
 barkNoiseTexture.repeat.set(2.5,4.5);
 barkNoiseTexture.needsUpdate=true;
@@ -580,8 +649,10 @@ groundAlbedoTexture.generateMipmaps=true;
 groundAlbedoTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 groundAlbedoTexture.needsUpdate=true;
 
+const groundGeometry=new THREE.PlaneGeometry(200,200);
+ensureAmbientOcclusionUV(groundGeometry);
 const ground=new THREE.Mesh(
- new THREE.PlaneGeometry(200,200),
+ groundGeometry,
  new THREE.MeshStandardMaterial({
   color:0xffffff,
   map:groundAlbedoTexture,
@@ -590,7 +661,9 @@ const ground=new THREE.Mesh(
   normalMap:groundNormalTexture,
   normalScale:new THREE.Vector2(.34,.34),
   roughnessMap:groundRoughnessTexture,
-  roughness:.94
+  roughness:.94,
+  aoMap:groundAOTexture,
+  aoMapIntensity:.42
  })
 );
 
@@ -1120,8 +1193,8 @@ domainPanoramaVideo.addEventListener("error",()=>{
 
 /* MATERIALS */
 
-const woodMat=new THREE.MeshStandardMaterial({color:0x765033,roughness:.96,bumpMap:barkNoiseTexture,bumpScale:.014,normalMap:barkNormalTexture,normalScale:new THREE.Vector2(.24,.24),roughnessMap:barkRoughnessTexture});
-const leafMat=new THREE.MeshStandardMaterial({color:0x4d8b45,roughness:.97,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.055,.055),roughnessMap:leafRoughnessTexture});
+const woodMat=new THREE.MeshStandardMaterial({color:0x765033,roughness:.96,bumpMap:barkNoiseTexture,bumpScale:.014,normalMap:barkNormalTexture,normalScale:new THREE.Vector2(.24,.24),roughnessMap:barkRoughnessTexture,aoMap:barkAOTexture,aoMapIntensity:.62});
+const leafMat=new THREE.MeshStandardMaterial({color:0x4d8b45,roughness:.97,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.055,.055),roughnessMap:leafRoughnessTexture,aoMap:leafAOTexture,aoMapIntensity:.32});
 
 /* PLAYER */
 
@@ -1131,7 +1204,7 @@ scene.add(player);
 // Soft contact shadow keeps the feet visually anchored to the ground during movement.
 const contactShadow=new THREE.Mesh(
  new THREE.CircleGeometry(.72,40),
- new THREE.MeshBasicMaterial({color:0x05040a,transparent:true,opacity:.24,depthWrite:false})
+ new THREE.MeshBasicMaterial({color:0xffffff,map:contactAOTexture,transparent:true,opacity:.52,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
 );
 contactShadow.rotation.x=-Math.PI/2;
 contactShadow.scale.set(1,.42,1);
@@ -1365,9 +1438,17 @@ function loadAnimations(){
     obj.frustumCulled=false;
     obj.castShadow=true;
     obj.receiveShadow=true;
+    ensureAmbientOcclusionUV(obj.geometry);
     if(obj.material){
      const materials=Array.isArray(obj.material)?obj.material:[obj.material];
-     materials.forEach(mat=>{mat.side=THREE.DoubleSide;});
+     materials.forEach(mat=>{
+      mat.side=THREE.DoubleSide;
+      if(mat.isMeshStandardMaterial||mat.isMeshPhysicalMaterial){
+       if(!mat.aoMap)mat.aoMap=rockAOTexture;
+       mat.aoMapIntensity=.3;
+       mat.needsUpdate=true;
+      }
+     });
     }
    }
   });
@@ -1477,6 +1558,7 @@ function createTree(x,z){
  const woodGeometry=mergeGeometries(woodParts,false);
  woodParts.forEach(part=>part.dispose());
  woodGeometry.computeVertexNormals();
+ ensureAmbientOcclusionUV(woodGeometry);
  const trunk=new THREE.Mesh(woodGeometry,woodMat);
  trunk.castShadow=true;trunk.receiveShadow=true;
  g.add(trunk);
@@ -1510,14 +1592,16 @@ function createTree(x,z){
  const canopyGeometry=mergeGeometries(canopyParts,false);
  canopyParts.forEach(part=>part.dispose());
  canopyGeometry.computeVertexNormals();
- const canopyMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.97,roughnessMap:leafRoughnessTexture,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.075,.075)});
+ ensureAmbientOcclusionUV(canopyGeometry);
+ const canopyMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.97,roughnessMap:leafRoughnessTexture,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.075,.075),aoMap:leafAOTexture,aoMapIntensity:.3});
  const canopy=new THREE.Mesh(canopyGeometry,canopyMaterial);
  canopy.castShadow=true;canopy.receiveShadow=true;
  canopyGroup.add(canopy);
 
  // Fine leaf clusters soften the canopy outline without creating thousands of draw calls.
  const leafGeometry=new THREE.SphereGeometry(.105,7,5);
- const leafMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.045,.045),roughnessMap:leafRoughnessTexture});
+ ensureAmbientOcclusionUV(leafGeometry);
+ const leafMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.045,.045),roughnessMap:leafRoughnessTexture,aoMap:leafAOTexture,aoMapIntensity:.3});
  const leafCount=96;
  const leafDetails=new THREE.InstancedMesh(leafGeometry,leafMaterial,leafCount);
  const leafDummy=new THREE.Object3D(),leafTint=new THREE.Color();
@@ -1544,20 +1628,23 @@ function createTree(x,z){
   fallTarget:new THREE.Quaternion(),
   windPhase:Math.random()*Math.PI*2,
   height:5.0,
+  aoRadius:1.55,
   assetModel:canopyGroup
  });
 }
 
 function createRock(x,z){
  const rockRadius=.5+Math.random()*.5;
+ const rockGeometry=new THREE.DodecahedronGeometry(rockRadius,1);
+ ensureAmbientOcclusionUV(rockGeometry);
  const rock=new THREE.Mesh(
-  new THREE.DodecahedronGeometry(rockRadius,1),
-  new THREE.MeshStandardMaterial({color:0x77736a,roughness:.94,bumpMap:rockNoiseTexture,bumpScale:.012,roughnessMap:rockRoughnessTexture,normalMap:rockNormalTexture,normalScale:new THREE.Vector2(.26,.26)})
+  rockGeometry,
+  new THREE.MeshStandardMaterial({color:0x77736a,roughness:.94,bumpMap:rockNoiseTexture,bumpScale:.012,roughnessMap:rockRoughnessTexture,normalMap:rockNormalTexture,normalScale:new THREE.Vector2(.26,.26),aoMap:rockAOTexture,aoMapIntensity:.48})
  );
  rock.position.set(x,.35,z);
  rock.castShadow=true;
  scene.add(rock);
- rocks.push({mesh:rock,velocity:new THREE.Vector3(),assetModel:null});
+ rocks.push({mesh:rock,velocity:new THREE.Vector3(),assetModel:null,aoRadius:rockRadius*1.55});
 }
 
 for(let i=0;i<65;i++){
@@ -1572,6 +1659,58 @@ for(let i=0;i<45;i++){
  const a=Math.random()*Math.PI*2;
  const r=6+Math.random()*35;
  createRock(Math.cos(a)*r,Math.sin(a)*r);
+}
+
+/* One instanced draw call provides soft ground-contact AO for every tree and rock. */
+const ambientOcclusionMaterial=new THREE.MeshBasicMaterial({
+ color:0xffffff,map:contactAOTexture,transparent:true,opacity:.34,
+ depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+});
+const ambientOcclusionGeometry=new THREE.PlaneGeometry(1,1);
+ambientOcclusionGeometry.rotateX(-Math.PI/2);
+const ambientOcclusionEntries=[
+ ...trees.map(tree=>({type:"tree",object:tree,radius:tree.aoRadius||1.5})),
+ ...rocks.map(rock=>({type:"rock",object:rock,radius:rock.aoRadius||.85}))
+];
+const ambientOcclusionMesh=new THREE.InstancedMesh(
+ ambientOcclusionGeometry,ambientOcclusionMaterial,ambientOcclusionEntries.length
+);
+ambientOcclusionMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+const ambientOcclusionDummy=new THREE.Object3D();
+const ambientOcclusionTint=new THREE.Color(0xffffff);
+for(let i=0;i<ambientOcclusionEntries.length;i++){
+ const entry=ambientOcclusionEntries[i];
+ const object=entry.object;
+ const x=entry.type==="tree"?object.group.position.x:object.mesh.position.x;
+ const z=entry.type==="tree"?object.group.position.z:object.mesh.position.z;
+ ambientOcclusionDummy.position.set(x,.026,z);
+ ambientOcclusionDummy.scale.set(entry.radius*2.35,entry.radius*2.35,1);
+ ambientOcclusionDummy.updateMatrix();
+ ambientOcclusionMesh.setMatrixAt(i,ambientOcclusionDummy.matrix);
+ ambientOcclusionMesh.setColorAt(i,ambientOcclusionTint);
+}
+ambientOcclusionMesh.instanceMatrix.needsUpdate=true;
+if(ambientOcclusionMesh.instanceColor)ambientOcclusionMesh.instanceColor.needsUpdate=true;
+ambientOcclusionMesh.frustumCulled=false;
+scene.add(ambientOcclusionMesh);
+
+function updateAmbientOcclusion(){
+ for(let i=0;i<ambientOcclusionEntries.length;i++){
+  const entry=ambientOcclusionEntries[i];
+  const object=entry.object;
+  const hidden=object.broken;
+  if(hidden){
+   ambientOcclusionDummy.position.set(0,-50,0);
+   ambientOcclusionDummy.scale.set(0,0,0);
+  }else{
+   const position=entry.type==="tree"?object.group.position:object.mesh.position;
+   ambientOcclusionDummy.position.set(position.x,.026,position.z);
+   ambientOcclusionDummy.scale.set(entry.radius*2.35,entry.radius*2.35,1);
+  }
+  ambientOcclusionDummy.updateMatrix();
+  ambientOcclusionMesh.setMatrixAt(i,ambientOcclusionDummy.matrix);
+ }
+ ambientOcclusionMesh.instanceMatrix.needsUpdate=true;
 }
 
 /* LOCAL ENVIRONMENT GLB ASSETS — Kenney Nature Kit, CC0 */
@@ -1589,6 +1728,8 @@ function makeEnvironmentMaterial(source,kind){
  const isLeafMaterial=kind==="tree"&&/(leaf|leaves|foliage)/.test(materialName);
  if(!material.normalMap)material.normalMap=kind==="rock"?rockNormalTexture:(isLeafMaterial?leafNormalTexture:barkNormalTexture);
  material.roughnessMap=kind==="rock"?rockRoughnessTexture:(isLeafMaterial?leafRoughnessTexture:barkRoughnessTexture);
+ if(!material.aoMap)material.aoMap=kind==="rock"?rockAOTexture:(isLeafMaterial?leafAOTexture:barkAOTexture);
+ material.aoMapIntensity=kind==="rock"?.48:(isLeafMaterial?.3:.52);
  if(!material.bumpMap)material.bumpMap=kind==="rock"?rockNoiseTexture:barkNoiseTexture;
  if(!Number.isFinite(material.bumpScale)||material.bumpScale===0)material.bumpScale=kind==="rock"?.012:.009;
  material.normalScale=kind==="rock"?new THREE.Vector2(.24,.24):(isLeafMaterial?new THREE.Vector2(.075,.075):new THREE.Vector2(.18,.18));
@@ -1614,7 +1755,10 @@ function makeEnvironmentTemplate(gltf,spec){
   obj.castShadow=true;
   obj.receiveShadow=true;
   obj.frustumCulled=true;
-  if(obj.geometry&&obj.geometry.index)obj.geometry.computeVertexNormals();
+  if(obj.geometry){
+   ensureAmbientOcclusionUV(obj.geometry);
+   if(obj.geometry.index)obj.geometry.computeVertexNormals();
+  }
   const replaceMaterial=source=>{
    if(!source)return source;
    if(materialCache.has(source))return materialCache.get(source);
@@ -1673,6 +1817,7 @@ function addRockAsset(rock,template){
  }[template.name]||1;
  const variation=.86+Math.random()*.28;
  const scale=(footprint/Math.max(template.size.x,template.size.z))*variation;
+ rock.aoRadius=footprint*.72*variation;
  model.scale.setScalar(scale);
  model.position.set(
   -template.center.x*scale,
@@ -2611,6 +2756,7 @@ function update(dt){
  if(window.__gameStartRequested)running=true;
  if(mixer){mixer.update(dt);}
  if(modelReady)alignFeetToGround();
+ updateAmbientOcclusion();
 
  if(!running)return;
 
@@ -3214,10 +3360,10 @@ let graphicsFogFar=175;
 let cameraBobTime=0;
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,grass:.38,fogNear:35,fogFar:105},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,grass:.62,fogNear:48,fogFar:135},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,grass:.84,fogNear:62,fogFar:175},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,grass:1,fogNear:62,fogFar:190}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
@@ -3226,6 +3372,9 @@ function applyGraphicsPreset(mode){
   currentPixelRatio=maxPixelRatio;
   adaptiveShadows=true;
   graphicsFogNear=62;graphicsFogFar=175;
+  ambientOcclusionMesh.visible=true;
+  ambientOcclusionMaterial.opacity=.28;
+  contactShadow.material.opacity=.5;
   renderer.shadowMap.enabled=true;
   sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
@@ -3235,6 +3384,9 @@ function applyGraphicsPreset(mode){
   currentPixelRatio=Math.min(maxPixelRatio,preset.pixelRatio);
   adaptiveShadows=preset.shadows;
   graphicsFogNear=preset.fogNear;graphicsFogFar=preset.fogFar;
+  ambientOcclusionMesh.visible=preset.ao;
+  ambientOcclusionMaterial.opacity=preset.aoOpacity;
+  contactShadow.material.opacity=mode==="low"?.28:preset.aoOpacity+.12;
   renderer.shadowMap.enabled=preset.shadows;
   sun.castShadow=preset.shadows;
   sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
