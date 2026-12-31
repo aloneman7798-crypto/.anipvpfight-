@@ -336,10 +336,10 @@ document.body.appendChild(renderer.domElement);
 
 /* LIGHTS */
 
-scene.add(new THREE.HemisphereLight(0xb9a3ff,0x211329,2));
+scene.add(new THREE.HemisphereLight(0xd8efff,0x35452b,1.8));
 
-const sun=new THREE.DirectionalLight(0xffffff,2.2);
-sun.position.set(-10,20,10);
+const sun=new THREE.DirectionalLight(0xffedcf,2.15);
+sun.position.set(-10,20,-14);
 sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-55;
