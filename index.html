@@ -3939,17 +3939,17 @@ function applyPlanarReflection(enabled,resolution=192){
 }
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0,particles:0,volumetricRays:0,volumetricStrength:0,motionBlurScale:.42,motionBlurStrength:.045},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58,particles:240,volumetricRays:4,volumetricStrength:.32,motionBlurScale:.5,motionBlurStrength:.07},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86,particles:440,volumetricRays:8,volumetricStrength:.55,motionBlurScale:.62,motionBlurStrength:.10},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12,particles:640,volumetricRays:13,volumetricStrength:.78,motionBlurScale:.72,motionBlurStrength:.13}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0,particles:0,volumetricRays:0,volumetricStrength:0,motionBlurScale:.48,motionBlurStrength:.045},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58,particles:240,volumetricRays:4,volumetricStrength:.32,motionBlurScale:.58,motionBlurStrength:.07},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86,particles:440,volumetricRays:8,volumetricStrength:.55,motionBlurScale:.68,motionBlurStrength:.10},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12,particles:640,volumetricRays:13,volumetricStrength:.78,motionBlurScale:.78,motionBlurStrength:.13}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
  graphicsMode=mode;
  if(mode==="auto"){
   currentPixelRatio=autoPixelRatioLimit;
-  setMotionBlurQuality(mobileRenderTarget?.48:.58,.075);
+  setMotionBlurQuality(mobileRenderTarget?.72:.68,.075);
   reflectionUpdateInterval=2;
   shadowRefreshInterval=2;
   forceShadowRefresh=true;
@@ -4100,7 +4100,7 @@ function updateAdaptiveQuality(realDelta){
   setSubsurfaceQuality(0);
   setParticleLimit(120);
   setVolumetricQuality(0,0);
-  setMotionBlurQuality(.38,0);
+  setMotionBlurQuality(.42,0);
   renderer.shadowMap.enabled=false;
  }else if(fps>48&&!adaptiveShadows){
   adaptiveShadows=true;
@@ -4109,7 +4109,7 @@ function updateAdaptiveQuality(realDelta){
   setSubsurfaceQuality(.78);
   setParticleLimit(innerWidth<700?320:440);
   setVolumetricQuality(innerWidth<700?5:7,.48);
-  setMotionBlurQuality(mobileRenderTarget?.48:.58,.075);
+  setMotionBlurQuality(mobileRenderTarget?.72:.68,.075);
   renderer.shadowMap.enabled=true;
   forceShadowRefresh=true;
  }
