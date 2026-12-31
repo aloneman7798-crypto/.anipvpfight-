@@ -378,7 +378,8 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
 renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+// Variance shadow maps allow a controllable soft penumbra on the directional sun.
+renderer.shadowMap.type=THREE.VSMShadowMap;
 renderer.shadowMap.autoUpdate=true;
 document.body.appendChild(renderer.domElement);
 
@@ -398,7 +399,9 @@ sun.shadow.camera.near=.5;
 sun.shadow.camera.far=120;
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias=-.00018;
-sun.shadow.normalBias=.025;
+sun.shadow.normalBias=.035;
+sun.shadow.radius=2.8;
+sun.shadow.blurSamples=8;
 scene.add(sun);
 
 const purpleLight=new THREE.PointLight(0x8c00ff,0,20);
@@ -3361,10 +3364,10 @@ let graphicsFogFar=175;
 let cameraBobTime=0;
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
@@ -3379,6 +3382,8 @@ function applyGraphicsPreset(mode){
   renderer.shadowMap.enabled=true;
   sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.radius=2.8;
+  sun.shadow.blurSamples=8;
   grass.count=grassCount;
  }else{
   const preset=graphicsPresets[mode];
@@ -3391,6 +3396,8 @@ function applyGraphicsPreset(mode){
   renderer.shadowMap.enabled=preset.shadows;
   sun.castShadow=preset.shadows;
   sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
+  sun.shadow.radius=preset.shadowRadius;
+  sun.shadow.blurSamples=preset.shadowSamples;
   grass.count=Math.max(0,Math.min(grassCount,Math.round(grassCount*preset.grass)));
  }
  sun.shadow.map?.dispose();
