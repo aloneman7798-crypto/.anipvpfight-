@@ -404,11 +404,49 @@ function createProceduralNoiseTexture(size=128){
  return texture;
 }
 const proceduralNoiseTexture=createProceduralNoiseTexture();
+
+/* Build a tangent-space normal map from the same seamless height field. */
+function createProceduralNormalTexture(heightTexture,strength=2.2){
+ const size=heightTexture.image.width;
+ const source=heightTexture.image.data;
+ const data=new Uint8Array(size*size*4);
+ const heightAt=(x,y)=>{
+  x=(x+size)%size;y=(y+size)%size;
+  return source[(y*size+x)*4]/255;
+ };
+ for(let y=0;y<size;y++){
+  for(let x=0;x<size;x++){
+   const dx=(heightAt(x+1,y)-heightAt(x-1,y))*strength;
+   const dy=(heightAt(x,y+1)-heightAt(x,y-1))*strength;
+   let nx=-dx,ny=-dy,nz=1;
+   const inv=1/Math.hypot(nx,ny,nz);
+   nx*=inv;ny*=inv;nz*=inv;
+   const p=(y*size+x)*4;
+   data[p]=Math.round((nx*.5+.5)*255);
+   data[p+1]=Math.round((ny*.5+.5)*255);
+   data[p+2]=Math.round((nz*.5+.5)*255);
+   data[p+3]=255;
+  }
+ }
+ const normal=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+ normal.wrapS=THREE.RepeatWrapping;
+ normal.wrapT=THREE.RepeatWrapping;
+ normal.magFilter=THREE.LinearFilter;
+ normal.minFilter=THREE.LinearMipmapLinearFilter;
+ normal.generateMipmaps=true;
+ normal.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ normal.needsUpdate=true;
+ return normal;
+}
+const proceduralNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture);
 const groundNoiseTexture=proceduralNoiseTexture.clone();
 groundNoiseTexture.repeat.set(28,28);
 groundNoiseTexture.needsUpdate=true;
+const groundNormalTexture=proceduralNormalTexture.clone();
+groundNormalTexture.repeat.set(28,28);
+groundNormalTexture.needsUpdate=true;
 
- /* GROUND */
+/* GROUND */
 
 const ground=new THREE.Mesh(
  new THREE.PlaneGeometry(200,200),
@@ -416,7 +454,9 @@ const ground=new THREE.Mesh(
   color:0x25212b,
   map:groundNoiseTexture,
   bumpMap:groundNoiseTexture,
-  bumpScale:.075,
+  bumpScale:.045,
+  normalMap:groundNormalTexture,
+  normalScale:new THREE.Vector2(.32,.32),
   roughness:1
  })
 );
@@ -1184,6 +1224,8 @@ function makeEnvironmentMaterial(source,kind){
   name:source.name||"EnvironmentMaterial",
   color,
   map:source.map||null,
+  normalMap:proceduralNormalTexture,
+  normalScale:new THREE.Vector2(.16,.16),
   roughnessMap:proceduralNoiseTexture,
   roughness:.94,
   metalness:0,
