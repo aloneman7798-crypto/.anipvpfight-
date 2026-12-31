@@ -580,6 +580,53 @@ function ensureAmbientOcclusionUV(geometry){
  if(uv&&!geometry.getAttribute("uv2"))geometry.setAttribute("uv2",uv.clone());
 }
 
+/* Lightweight subsurface approximation for thin skin and foliage materials. */
+const subsurfaceMaterials=[];
+function enableSubsurfaceScattering(material,strength=.22,tint=0xffc19b){
+ if(!material||(!material.isMeshStandardMaterial&&!material.isMeshPhysicalMaterial)||material.userData.hpSubsurfaceEnabled)return;
+ material.userData.hpSubsurfaceEnabled=true;
+ material.userData.hpSubsurfaceBaseStrength=strength;
+ material.userData.hpSubsurfaceStrength=strength;
+ material.userData.hpSubsurfaceTint=new THREE.Color(tint);
+ const originalCompile=material.onBeforeCompile;
+ material.onBeforeCompile=function(shader,rendererRef){
+  if(originalCompile)originalCompile.call(this,shader,rendererRef);
+  const physicalChunk=THREE.ShaderChunk&&THREE.ShaderChunk.lights_physical_pars_fragment;
+  if(!physicalChunk){console.warn("Subsurface shader chunk unavailable for",material.name);return;}
+  const diffuseLine="reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );";
+  if(!physicalChunk.includes(diffuseLine)){console.warn("Subsurface shader injection point missing for",material.name);return;}
+  const backlightCode=diffuseLine+
+   "\n\t// Thin-surface light wrap: approximate warm light transmission at grazing angles."+
+   "\n\tfloat hpBackLight = pow( max( 0.0, -dot( geometryNormal, directLight.direction ) ), 1.35 );"+
+   "\n\tfloat hpViewAlignment = pow( max( 0.0, dot( geometryViewDir, -directLight.direction ) ), 1.5 );"+
+   "\n\tfloat hpScatter = hpBackLight * ( 0.25 + 0.75 * hpViewAlignment );"+
+   "\n\treflectedLight.directDiffuse += directLight.color * material.diffuseColor * hpScatter * hpSubsurfaceStrength * hpSubsurfaceTint;\n";
+  const patchedChunk=physicalChunk.replace(diffuseLine,backlightCode);
+  shader.fragmentShader=shader.fragmentShader.replace("#include <lights_physical_pars_fragment>",
+   "uniform float hpSubsurfaceStrength;\nuniform vec3 hpSubsurfaceTint;\n"+patchedChunk);
+  shader.uniforms.hpSubsurfaceStrength={value:material.userData.hpSubsurfaceStrength};
+  shader.uniforms.hpSubsurfaceTint={value:material.userData.hpSubsurfaceTint};
+  material.userData.hpSubsurfaceShader=shader;
+ };
+ const previousKey=material.customProgramCacheKey.bind(material);
+ material.customProgramCacheKey=()=>previousKey()+"|hp-subsurface-v1";
+ material.needsUpdate=true;
+ subsurfaceMaterials.push(material);
+}
+function setSubsurfaceQuality(multiplier){
+ for(const material of subsurfaceMaterials){
+  material.userData.hpSubsurfaceStrength=material.userData.hpSubsurfaceBaseStrength*multiplier;
+  const shader=material.userData.hpSubsurfaceShader;
+  if(shader&&shader.uniforms.hpSubsurfaceStrength)shader.uniforms.hpSubsurfaceStrength.value=material.userData.hpSubsurfaceStrength;
+ }
+}
+function isSkinLikeMaterial(material){
+ const name=(material.name||"").toLowerCase();
+ if(/skin|face|bodyskin|hand|neck|ear|arm_skin|leg_skin/.test(name))return true;
+ const color=material.color;
+ return !!color&&color.r>.22&&color.r<.99&&color.r>color.g*1.14&&color.g>color.b*1.12&&color.g>.09;
+}
+
 /* Soft radial contact texture used for ground-level occlusion decals. */
 function createContactAOTexture(size=128){
  const canvas=document.createElement("canvas");
@@ -1260,6 +1307,7 @@ domainPanoramaVideo.addEventListener("error",()=>{
 
 const woodMat=new THREE.MeshStandardMaterial({color:0x765033,roughness:.96,bumpMap:barkNoiseTexture,bumpScale:.014,normalMap:barkNormalTexture,normalScale:new THREE.Vector2(.24,.24),roughnessMap:barkRoughnessTexture,aoMap:barkAOTexture,aoMapIntensity:.62});
 const leafMat=new THREE.MeshStandardMaterial({color:0x4d8b45,roughness:.97,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.055,.055),roughnessMap:leafRoughnessTexture,aoMap:leafAOTexture,aoMapIntensity:.32});
+enableSubsurfaceScattering(leafMat,.13,0x9bd879);
 
 /* PLAYER */
 
@@ -1511,6 +1559,7 @@ function loadAnimations(){
       if(mat.isMeshStandardMaterial||mat.isMeshPhysicalMaterial){
        if(!mat.aoMap)mat.aoMap=rockAOTexture;
        mat.aoMapIntensity=.3;
+       if(isSkinLikeMaterial(mat))enableSubsurfaceScattering(mat,.24,0xffc4a0);
        mat.needsUpdate=true;
       }
      });
@@ -1659,6 +1708,7 @@ function createTree(x,z){
  canopyGeometry.computeVertexNormals();
  ensureAmbientOcclusionUV(canopyGeometry);
  const canopyMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.97,roughnessMap:leafRoughnessTexture,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.075,.075),aoMap:leafAOTexture,aoMapIntensity:.3});
+ enableSubsurfaceScattering(canopyMaterial,.15,0x9bd879);
  const canopy=new THREE.Mesh(canopyGeometry,canopyMaterial);
  canopy.castShadow=true;canopy.receiveShadow=true;
  canopyGroup.add(canopy);
@@ -1667,6 +1717,7 @@ function createTree(x,z){
  const leafGeometry=new THREE.SphereGeometry(.105,7,5);
  ensureAmbientOcclusionUV(leafGeometry);
  const leafMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.045,.045),roughnessMap:leafRoughnessTexture,aoMap:leafAOTexture,aoMapIntensity:.3});
+ enableSubsurfaceScattering(leafMaterial,.12,0x9bd879);
  const leafCount=96;
  const leafDetails=new THREE.InstancedMesh(leafGeometry,leafMaterial,leafCount);
  const leafDummy=new THREE.Object3D(),leafTint=new THREE.Color();
@@ -1791,7 +1842,10 @@ function makeEnvironmentMaterial(source,kind){
  const material=source.clone();
  material.name=source.name||"EnvironmentMaterial";
  const materialName=(source.name||"").toLowerCase();
- const isLeafMaterial=kind==="tree"&&/(leaf|leaves|foliage)/.test(materialName);
+ const sourceColor=source.color;
+ const greenSurface=!!sourceColor&&sourceColor.g>sourceColor.r*1.12&&sourceColor.g>sourceColor.b*1.12;
+ const isLeafMaterial=kind==="tree"&&(/(leaf|leaves|foliage)/.test(materialName)||greenSurface);
+ if(isLeafMaterial)enableSubsurfaceScattering(material,.13,0x9bd879);
  if(!material.normalMap)material.normalMap=kind==="rock"?rockNormalTexture:(isLeafMaterial?leafNormalTexture:barkNormalTexture);
  material.roughnessMap=kind==="rock"?rockRoughnessTexture:(isLeafMaterial?leafRoughnessTexture:barkRoughnessTexture);
  if(!material.aoMap)material.aoMap=kind==="rock"?rockAOTexture:(isLeafMaterial?leafAOTexture:barkAOTexture);
@@ -3443,10 +3497,10 @@ function applyPlanarReflection(enabled,resolution=192){
 }
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
@@ -3460,6 +3514,7 @@ function applyGraphicsPreset(mode){
   contactShadow.material.opacity=.5;
   adaptiveReflections=true;
   applyPlanarReflection(true,192);
+  setSubsurfaceQuality(.78);
   renderer.shadowMap.enabled=true;
   sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
@@ -3476,6 +3531,7 @@ function applyGraphicsPreset(mode){
   contactShadow.material.opacity=mode==="low"?.28:preset.aoOpacity+.12;
   adaptiveReflections=preset.reflections;
   applyPlanarReflection(preset.reflections,preset.reflectionSize);
+  setSubsurfaceQuality(preset.subsurface);
   renderer.shadowMap.enabled=preset.shadows;
   sun.castShadow=preset.shadows;
   sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
@@ -3572,11 +3628,13 @@ function updateAdaptiveQuality(realDelta){
   adaptiveShadows=false;
   adaptiveReflections=false;
   applyPlanarReflection(false,128);
+  setSubsurfaceQuality(0);
   renderer.shadowMap.enabled=false;
  }else if(fps>48&&!adaptiveShadows){
   adaptiveShadows=true;
   adaptiveReflections=true;
   applyPlanarReflection(true,192);
+  setSubsurfaceQuality(.78);
   renderer.shadowMap.enabled=true;
  }
  if(qualityElement)qualityElement.textContent=adaptiveShadows?"AUTO":"AUTO LITE";
