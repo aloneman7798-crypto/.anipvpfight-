@@ -457,7 +457,10 @@ const motionBlurDisplayMaterial=new THREE.ShaderMaterial({
   "uniform sampler2D tInput;",
   "varying vec2 vUv;",
   "#include <colorspace_pars_fragment>",
-  "void main(){gl_FragColor=texture2D(tInput,vUv);#include <colorspace_fragment>}"
+  "void main(){",
+  " gl_FragColor=texture2D(tInput,vUv);",
+  " #include <colorspace_fragment>",
+  "}"
  ].join("\n"),
  depthTest:false,depthWrite:false,transparent:false,toneMapped:false
 });
