@@ -2241,6 +2241,7 @@ function toppleTree(tree,dx,dz,power=1){
  push.normalize();
  const axis=new THREE.Vector3(push.z,0,-push.x).normalize();
  tree.fallTarget.setFromAxisAngle(axis,Math.PI*(.38+.12*Math.min(power,1.5)));
+ spawnParticles(new THREE.Vector3(tree.group.position.x,.12,tree.group.position.z),18,0x927c62,1.45,"dust");
  const root=new THREE.Mesh(
   new THREE.TorusGeometry(.38,.045,6,18),
   new THREE.MeshBasicMaterial({color:0x594338,transparent:true,opacity:.8})
@@ -2263,6 +2264,8 @@ function breakRock(rock,impulse=new THREE.Vector3()){
  if(!rock||rock.broken)return;
  rock.broken=true;
  const center=rock.mesh.position.clone();
+ spawnParticles(center,20,0xa9a4a0,2.4,"dust");
+ spawnParticles(center,9,0xc9c5d5,3.8,"energy");
  const baseMaterial=new THREE.MeshStandardMaterial({color:0x77717c,roughness:1});
  for(let i=0;i<7;i++){
   const shard=new THREE.Mesh(new THREE.DodecahedronGeometry(.14+Math.random()*.2,0),baseMaterial.clone());
@@ -2325,6 +2328,7 @@ function emitSparks(pos,color=0xc9a7ff,count=14,power=5){
 function explosion(pos){
  cinematicImpact(1.7);
  emitSparks(pos,0xd7b5ff,28,6);
+ spawnParticles(pos,36,0xb7afbe,2.8,"dust");
  const flash=new THREE.Mesh(
   new THREE.SphereGeometry(1.3,16,12),
   new THREE.MeshBasicMaterial({
@@ -2452,6 +2456,8 @@ function firePurple(){
   1.5,
   player.position.z
  );
+ emitSparks(start,0x9d58ff,22,3.8);
+ spawnParticles(start,16,0x8e55ff,2.4,"energy");
 
  const direction=new THREE.Vector3(
   Math.sin(player.rotation.y),
@@ -2594,6 +2600,7 @@ function lapseBlue(){
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
  bluePoint.copy(player.position).addScaledVector(direction,5);
  bluePoint.y=1.2;
+ spawnParticles(bluePoint,28,0x3d9dff,2.6,"energy");
  const orb=new THREE.Mesh(
   new THREE.SphereGeometry(.9,20,16),
   new THREE.MeshBasicMaterial({color:0x168cff,transparent:true,opacity:.32,wireframe:true})
@@ -2616,6 +2623,7 @@ function reversalRed(){
  const direction=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
  const point=player.position.clone().addScaledVector(direction,3.2);
  point.y=.8;
+ spawnParticles(point,30,0xff5264,4.2,"energy");
  const flash=new THREE.Mesh(
   new THREE.SphereGeometry(1,20,16),
   new THREE.MeshBasicMaterial({color:0xff243f,transparent:true,opacity:.75})
@@ -3043,6 +3051,7 @@ function update(dt){
  if(!running)return;
 
  updateIdleHandMotion(dt);
+ updateParticles(dt);
 
  for(const cloud of clouds){
   cloud.position.x+=cloud.userData.drift*dt;
@@ -3654,10 +3663,10 @@ function applyPlanarReflection(enabled,resolution=192){
 }
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0,particles:0},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58,particles:240},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86,particles:440},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12,particles:640}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
@@ -3672,6 +3681,7 @@ function applyGraphicsPreset(mode){
   adaptiveReflections=true;
   applyPlanarReflection(true,192);
   setSubsurfaceQuality(.78);
+  setParticleLimit(innerWidth<700?320:440);
   renderer.shadowMap.enabled=true;
   sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
@@ -3689,6 +3699,7 @@ function applyGraphicsPreset(mode){
   adaptiveReflections=preset.reflections;
   applyPlanarReflection(preset.reflections,preset.reflectionSize);
   setSubsurfaceQuality(preset.subsurface);
+  setParticleLimit(preset.particles);
   renderer.shadowMap.enabled=preset.shadows;
   sun.castShadow=preset.shadows;
   sun.shadow.mapSize.set(preset.shadowSize,preset.shadowSize);
@@ -3701,6 +3712,7 @@ function applyGraphicsPreset(mode){
  sun.shadow.needsUpdate=true;
  sun.shadow.camera.updateProjectionMatrix();
  renderer.setPixelRatio(currentPixelRatio);
+ updateParticlePixelRatio();
  renderer.setSize(innerWidth,innerHeight,false);
  renderer.shadowMap.needsUpdate=true;
  qualitySampleTime=0;qualitySampleFrames=0;
@@ -3778,6 +3790,7 @@ function updateAdaptiveQuality(realDelta){
  }
  if(resolutionChanged){
   renderer.setPixelRatio(currentPixelRatio);
+  updateParticlePixelRatio();
   renderer.setSize(innerWidth,innerHeight,false);
  }
 
@@ -3786,12 +3799,14 @@ function updateAdaptiveQuality(realDelta){
   adaptiveReflections=false;
   applyPlanarReflection(false,128);
   setSubsurfaceQuality(0);
+  setParticleLimit(120);
   renderer.shadowMap.enabled=false;
  }else if(fps>48&&!adaptiveShadows){
   adaptiveShadows=true;
   adaptiveReflections=true;
   applyPlanarReflection(true,192);
   setSubsurfaceQuality(.78);
+  setParticleLimit(innerWidth<700?320:440);
   renderer.shadowMap.enabled=true;
  }
  if(qualityElement)qualityElement.textContent=adaptiveShadows?"AUTO":"AUTO LITE";
