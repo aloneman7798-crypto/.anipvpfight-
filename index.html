@@ -1059,6 +1059,29 @@ function updateMudraPose(dt,target){
  // The GLB Mudra clip drives the actual joints; this only blends state.
  mudraPoseWeight=THREE.MathUtils.damp(mudraPoseWeight,target,target>mudraPoseWeight?5.5:4.5,dt);
 }
+
+// Subtle hand/finger motion keeps the neutral idle pose from looking frozen.
+// The imported Idle and Mudra clips already animate all hand and finger joints.
+function updateIdleHandMotion(dt){
+ if(!modelReady||!idleAction||currentAction!==idleAction||isAttacking||domainSequence||movementVelocity.length()>.45)return;
+ rigMotionTime+=dt;
+ const breath=Math.sin(rigMotionTime*1.45);
+ for(const side of ["Left","Right"]){
+  const hand=characterRigBones[side+"Hand"];
+  if(hand){
+   hand.rotation.z+=(side==="Left"?1:-1)*breath*.009;
+   hand.rotation.y+=Math.sin(rigMotionTime*1.1+(side==="Left"?0:.45))*.006;
+  }
+ }
+ for(const [name,bone] of Object.entries(characterRigBones)){
+  const match=name.match(/^(Left|Right)Finger(\\d+)(Mid|Tip)?$/);
+  if(!match)continue;
+  const digit=Number(match[2]),segment=match[3]==="Tip"?2:match[3]==="Mid"?1:0;
+  const phase=rigMotionTime*1.6+digit*.42+(match[1]==="Left"?.35:0)+segment*.2;
+  const curl=Math.sin(phase)*.018;
+  bone.rotation.x+=curl;
+ }
+}
 function createCinematicFaceRig(headBone){
  if(!headBone)return;
  cinematicBlindfold=new THREE.Group();
@@ -2478,6 +2501,8 @@ function update(dt){
  if(modelReady)alignFeetToGround();
 
  if(!running)return;
+
+ updateIdleHandMotion(dt);
 
  for(const cloud of clouds){
   cloud.position.x+=cloud.userData.drift*dt;
