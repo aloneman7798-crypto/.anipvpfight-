@@ -520,7 +520,9 @@ function renderMotionBlurFrame(dt){
  motionBlurBlendMaterial.uniforms.uHistoryBlend.value=motionBlurHistoryValid?blend*.48:0;
  const writeIndex=1-motionBlurHistoryRead;
  motionBlurBlendMaterial.uniforms.tCurrent.value=motionBlurSceneTarget.texture;
- motionBlurBlendMaterial.uniforms.tHistory.value=motionBlurHistoryTargets[motionBlurHistoryRead].texture;
+ motionBlurBlendMaterial.uniforms.tHistory.value=motionBlurHistoryValid
+  ?motionBlurHistoryTargets[motionBlurHistoryRead].texture
+  :motionBlurSceneTarget.texture;
  renderer.setRenderTarget(motionBlurSceneTarget);
  renderer.render(scene,camera);
  renderer.setRenderTarget(motionBlurHistoryTargets[writeIndex]);
@@ -4098,7 +4100,7 @@ function updateAdaptiveQuality(realDelta){
   setSubsurfaceQuality(0);
   setParticleLimit(120);
   setVolumetricQuality(0,0);
-  setMotionBlurQuality(.38,.035);
+  setMotionBlurQuality(.38,0);
   renderer.shadowMap.enabled=false;
  }else if(fps>48&&!adaptiveShadows){
   adaptiveShadows=true;
