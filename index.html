@@ -2130,9 +2130,18 @@ particleField.frustumCulled=false;
 particleField.renderOrder=5;
 scene.add(particleField);
 function setParticleLimit(count){
+ const previousLimit=particleLimit;
  particleLimit=THREE.MathUtils.clamp(Math.round(count),0,PARTICLE_CAPACITY);
  particleWriteIndex=particleLimit?particleWriteIndex%particleLimit:0;
- if(particleLimit===0)particleAlphas.fill(0);
+ if(particleLimit<previousLimit){
+  particleLife.fill(0,particleLimit,PARTICLE_CAPACITY);
+  particleAlphas.fill(0,particleLimit,PARTICLE_CAPACITY);
+ }
+ if(particleLimit===0){
+  particleLife.fill(0);
+  particleAlphas.fill(0);
+ }
+ particleGeometry.setDrawRange(0,particleLimit);
  particleGeometry.attributes.aAlpha.needsUpdate=true;
  particleField.visible=particleLimit>0;
  particleMaterial.uniforms.uPixelRatio.value=renderer.getPixelRatio();
