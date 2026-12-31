@@ -273,6 +273,15 @@ button{
  }
  #actions{gap:7px}
 }
+#motionBlurSetting{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ margin:14px 0;padding:12px 13px;border:1px solid rgba(195,153,255,.32);
+ border-radius:12px;background:rgba(13,10,26,.58);color:#fff;
+}
+#motionBlurSetting span{display:flex;flex-direction:column;gap:4px;}
+#motionBlurSetting strong{font-size:12px;letter-spacing:1px;}
+#motionBlurSetting small{font-size:11px;color:#c5b6dd;}
+#motionBlurSetting input{width:21px;height:21px;accent-color:#b98aff;flex:none;}
 </style>
 </head>
 
@@ -308,6 +317,7 @@ button{
    <button class="qualityOption" data-quality="ultra" type="button"><strong>ULTRA</strong><span>Maximum available quality</span></button>
    <button class="qualityOption" id="qualityAuto" data-quality="auto" type="button"><strong>AUTO</strong><span>Adjusts quality to maintain FPS</span></button>
   </div>
+  <label id="motionBlurSetting"><span><strong>MOTION BLUR</strong><small>Directional smear while moving</small></span><input id="motionBlurToggle" type="checkbox" checked></label>
   <button id="graphicsClose" type="button">CLOSE</button>
  </section>
 </div>
@@ -390,6 +400,137 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.VSMShadowMap;
 renderer.shadowMap.autoUpdate=false;
 document.body.appendChild(renderer.domElement);
+
+/* LIGHTWEIGHT MOTION BLUR: half-resolution temporal + directional smear, only while moving. */
+const motionBlurSceneTarget=new THREE.WebGLRenderTarget(2,2,{
+ minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:true
+});
+const motionBlurHistoryTargets=[0,1].map(()=>new THREE.WebGLRenderTarget(2,2,{
+ minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:false
+}));
+for(const target of [motionBlurSceneTarget,...motionBlurHistoryTargets]){
+ target.texture.generateMipmaps=false;
+ target.texture.colorSpace=THREE.NoColorSpace;
+}
+const motionBlurPostScene=new THREE.Scene();
+const motionBlurPostCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const motionBlurQuadGeometry=new THREE.PlaneGeometry(2,2);
+const motionBlurBlendMaterial=new THREE.ShaderMaterial({
+ uniforms:{
+  tCurrent:{value:motionBlurSceneTarget.texture},
+  tHistory:{value:motionBlurHistoryTargets[0].texture},
+  uDirection:{value:new THREE.Vector2(1,0)},
+  uBlurAmount:{value:0},
+  uHistoryBlend:{value:0}
+ },
+ vertexShader:[
+  "varying vec2 vUv;",
+  "void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}"
+ ].join("\n"),
+ fragmentShader:[
+  "uniform sampler2D tCurrent;",
+  "uniform sampler2D tHistory;",
+  "uniform vec2 uDirection;",
+  "uniform float uBlurAmount;",
+  "uniform float uHistoryBlend;",
+  "varying vec2 vUv;",
+  "void main(){",
+  " vec2 d=uDirection*uBlurAmount;",
+  " vec4 current=texture2D(tCurrent,vUv)*0.4;",
+  " current+=texture2D(tCurrent,clamp(vUv-d,vUv*0.0+0.001,vUv*0.0+0.999))*0.2;",
+  " current+=texture2D(tCurrent,clamp(vUv+d,vUv*0.0+0.001,vUv*0.0+0.999))*0.2;",
+  " current+=texture2D(tCurrent,clamp(vUv-d*2.0,vUv*0.0+0.001,vUv*0.0+0.999))*0.1;",
+  " current+=texture2D(tCurrent,clamp(vUv+d*2.0,vUv*0.0+0.001,vUv*0.0+0.999))*0.1;",
+  " vec4 history=texture2D(tHistory,vUv);",
+  " gl_FragColor=mix(current,history,uHistoryBlend);",
+  "}"
+ ].join("\n"),
+ depthTest:false,depthWrite:false,transparent:false,toneMapped:false
+});
+const motionBlurDisplayMaterial=new THREE.ShaderMaterial({
+ uniforms:{tInput:{value:motionBlurHistoryTargets[0].texture}},
+ vertexShader:[
+  "varying vec2 vUv;",
+  "void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}"
+ ].join("\n"),
+ fragmentShader:[
+  "uniform sampler2D tInput;",
+  "varying vec2 vUv;",
+  "#include <colorspace_pars_fragment>",
+  "void main(){gl_FragColor=texture2D(tInput,vUv);#include <colorspace_fragment>}"
+ ].join("\n"),
+ depthTest:false,depthWrite:false,transparent:false,toneMapped:false
+});
+const motionBlurQuad=new THREE.Mesh(motionBlurQuadGeometry,motionBlurBlendMaterial);
+motionBlurQuad.frustumCulled=false;
+motionBlurPostScene.add(motionBlurQuad);
+const motionBlurSize=new THREE.Vector2();
+let motionBlurEnabled=true;
+let motionBlurRenderScale=.56;
+let motionBlurQualityStrength=.09;
+let motionBlurHistoryRead=0;
+let motionBlurHistoryValid=false;
+let motionBlurFactor=0;
+let motionBlurCameraReady=false;
+const motionBlurPreviousCameraQuaternion=new THREE.Quaternion();
+function resizeMotionBlurTargets(){
+ renderer.getDrawingBufferSize(motionBlurSize);
+ const width=Math.max(2,Math.floor(motionBlurSize.x*motionBlurRenderScale));
+ const height=Math.max(2,Math.floor(motionBlurSize.y*motionBlurRenderScale));
+ for(const target of [motionBlurSceneTarget,...motionBlurHistoryTargets]){
+  if(target.width!==width||target.height!==height)target.setSize(width,height);
+ }
+ motionBlurHistoryValid=false;
+}
+function setMotionBlurQuality(scale,strength){
+ motionBlurRenderScale=THREE.MathUtils.clamp(scale,.35,.9);
+ motionBlurQualityStrength=THREE.MathUtils.clamp(strength,0,.18);
+ resizeMotionBlurTargets();
+}
+function renderMotionBlurFrame(dt){
+ const cameraAngularSpeed=motionBlurCameraReady&&dt>0
+  ?2*Math.acos(THREE.MathUtils.clamp(Math.abs(camera.quaternion.dot(motionBlurPreviousCameraQuaternion)),0,1))/dt
+  :0;
+ motionBlurPreviousCameraQuaternion.copy(camera.quaternion);
+ motionBlurCameraReady=true;
+ const speed=movementVelocity.length();
+ let activity=THREE.MathUtils.clamp((speed-.85)/4.8,0,1);
+ activity=Math.max(activity,THREE.MathUtils.clamp(dashTime/.16,0,1),THREE.MathUtils.clamp(dodgeTime/.14,0,1));
+ activity=Math.max(activity,THREE.MathUtils.clamp((cameraAngularSpeed-.45)/3.4,0,.82));
+ const targetActivity=motionBlurEnabled?activity:0;
+ motionBlurFactor=THREE.MathUtils.damp(motionBlurFactor,targetActivity,targetActivity>motionBlurFactor?16:9,Math.max(0,dt));
+ const blend=motionBlurQualityStrength*motionBlurFactor;
+ if(!motionBlurEnabled||blend<.003||!running){
+  motionBlurHistoryValid=false;
+  renderer.setRenderTarget(null);
+  renderer.render(scene,camera);
+  return;
+ }
+ const screenX=movementVelocity.x*Math.cos(cameraOrbitYaw)-movementVelocity.z*Math.sin(cameraOrbitYaw);
+ const screenY=(movementVelocity.x*Math.sin(cameraOrbitYaw)+movementVelocity.z*Math.cos(cameraOrbitYaw))*Math.sin(cameraOrbitPitch);
+ const directionLength=Math.hypot(screenX,screenY);
+ motionBlurBlendMaterial.uniforms.uDirection.value.set(
+  directionLength>.001?screenX/directionLength:1,
+  directionLength>.001?screenY/directionLength:0
+ );
+ motionBlurBlendMaterial.uniforms.uBlurAmount.value=.0065*motionBlurFactor;
+ motionBlurBlendMaterial.uniforms.uHistoryBlend.value=motionBlurHistoryValid?blend*.48:0;
+ const writeIndex=1-motionBlurHistoryRead;
+ motionBlurBlendMaterial.uniforms.tCurrent.value=motionBlurSceneTarget.texture;
+ motionBlurBlendMaterial.uniforms.tHistory.value=motionBlurHistoryTargets[motionBlurHistoryRead].texture;
+ renderer.setRenderTarget(motionBlurSceneTarget);
+ renderer.render(scene,camera);
+ renderer.setRenderTarget(motionBlurHistoryTargets[writeIndex]);
+ motionBlurQuad.material=motionBlurBlendMaterial;
+ renderer.render(motionBlurPostScene,motionBlurPostCamera);
+ renderer.setRenderTarget(null);
+ motionBlurDisplayMaterial.uniforms.tInput.value=motionBlurHistoryTargets[writeIndex].texture;
+ motionBlurQuad.material=motionBlurDisplayMaterial;
+ renderer.render(motionBlurPostScene,motionBlurPostCamera);
+ motionBlurHistoryRead=writeIndex;
+ motionBlurHistoryValid=true;
+}
+
 
 /* LIGHTS */
 
@@ -3793,16 +3934,17 @@ function applyPlanarReflection(enabled,resolution=192){
 }
 
 const graphicsPresets={
- low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0,particles:0,volumetricRays:0,volumetricStrength:0},
- medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58,particles:240,volumetricRays:4,volumetricStrength:.32},
- high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86,particles:440,volumetricRays:8,volumetricStrength:.55},
- ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12,particles:640,volumetricRays:13,volumetricStrength:.78}
+ low:{pixelRatio:.72,shadows:false,shadowSize:512,shadowRadius:1.2,shadowSamples:2,grass:.38,fogNear:35,fogFar:105,ao:false,aoOpacity:.18,reflections:false,reflectionSize:128,subsurface:0,particles:0,volumetricRays:0,volumetricStrength:0,motionBlurScale:.42,motionBlurStrength:.045},
+ medium:{pixelRatio:.92,shadows:true,shadowSize:512,shadowRadius:2.0,shadowSamples:4,grass:.62,fogNear:48,fogFar:135,ao:true,aoOpacity:.22,reflections:true,reflectionSize:160,subsurface:.58,particles:240,volumetricRays:4,volumetricStrength:.32,motionBlurScale:.5,motionBlurStrength:.07},
+ high:{pixelRatio:1.18,shadows:true,shadowSize:1024,shadowRadius:2.8,shadowSamples:8,grass:.84,fogNear:62,fogFar:175,ao:true,aoOpacity:.32,reflections:true,reflectionSize:256,subsurface:.86,particles:440,volumetricRays:8,volumetricStrength:.55,motionBlurScale:.62,motionBlurStrength:.10},
+ ultra:{pixelRatio:1.45,shadows:true,shadowSize:2048,shadowRadius:3.8,shadowSamples:12,grass:1,fogNear:62,fogFar:190,ao:true,aoOpacity:.42,reflections:true,reflectionSize:384,subsurface:1.12,particles:640,volumetricRays:13,volumetricStrength:.78,motionBlurScale:.72,motionBlurStrength:.13}
 };
 function applyGraphicsPreset(mode){
  if(mode!=="auto"&&!graphicsPresets[mode])return;
  graphicsMode=mode;
  if(mode==="auto"){
   currentPixelRatio=autoPixelRatioLimit;
+  setMotionBlurQuality(mobileRenderTarget?.48:.58,.075);
   reflectionUpdateInterval=2;
   shadowRefreshInterval=2;
   forceShadowRefresh=true;
@@ -3824,6 +3966,7 @@ function applyGraphicsPreset(mode){
   grass.count=grassCount;
  }else{
   const preset=graphicsPresets[mode];
+  setMotionBlurQuality(preset.motionBlurScale,preset.motionBlurStrength);
   reflectionUpdateInterval=mode==="ultra"?1:(mode==="medium"?3:2);
   shadowRefreshInterval=mode==="ultra"?1:2;
   forceShadowRefresh=true;
@@ -3852,6 +3995,7 @@ function applyGraphicsPreset(mode){
  renderer.setPixelRatio(currentPixelRatio);
  updateParticlePixelRatio();
  renderer.setSize(innerWidth,innerHeight,false);
+ resizeMotionBlurTargets();
  renderer.shadowMap.needsUpdate=true;
  qualitySampleTime=0;qualitySampleFrames=0;
  const fpsElement=document.getElementById("fpsValue");
@@ -3867,6 +4011,17 @@ function applyGraphicsPreset(mode){
  try{localStorage.setItem("hp-graphics-mode",mode);}catch(_){}
 }
 const graphicsOverlay=document.getElementById("graphicsOverlay");
+const motionBlurToggle=document.getElementById("motionBlurToggle");
+try{
+ const savedMotionBlur=localStorage.getItem("hp-motion-blur");
+ if(savedMotionBlur==="false")motionBlurEnabled=false;
+}catch(_){}
+motionBlurToggle.checked=motionBlurEnabled;
+motionBlurToggle.addEventListener("change",()=>{
+ motionBlurEnabled=motionBlurToggle.checked;
+ motionBlurHistoryValid=false;
+ try{localStorage.setItem("hp-motion-blur",String(motionBlurEnabled));}catch(_){}
+});
 document.getElementById("graphicsButton").addEventListener("click",()=>{
  graphicsOverlay.classList.add("open");
  graphicsOverlay.setAttribute("aria-hidden","false");
@@ -3930,6 +4085,7 @@ function updateAdaptiveQuality(realDelta){
   renderer.setPixelRatio(currentPixelRatio);
   updateParticlePixelRatio();
   renderer.setSize(innerWidth,innerHeight,false);
+  resizeMotionBlurTargets();
  }
 
  if(fps<31&&adaptiveShadows){
@@ -3939,6 +4095,7 @@ function updateAdaptiveQuality(realDelta){
   setSubsurfaceQuality(0);
   setParticleLimit(120);
   setVolumetricQuality(0,0);
+  setMotionBlurQuality(.38,.035);
   renderer.shadowMap.enabled=false;
  }else if(fps>48&&!adaptiveShadows){
   adaptiveShadows=true;
@@ -3947,6 +4104,7 @@ function updateAdaptiveQuality(realDelta){
   setSubsurfaceQuality(.78);
   setParticleLimit(innerWidth<700?320:440);
   setVolumetricQuality(innerWidth<700?5:7,.48);
+  setMotionBlurQuality(mobileRenderTarget?.48:.58,.075);
   renderer.shadowMap.enabled=true;
   forceShadowRefresh=true;
  }
@@ -3967,7 +4125,7 @@ function animate(){
   forceShadowRefresh||renderFrameCounter%shadowRefreshInterval===0
  );
  forceShadowRefresh=false;
- renderer.render(scene,camera);
+ renderMotionBlurFrame(dt);
 }
 animate();
 
@@ -3979,6 +4137,7 @@ window.addEventListener("resize",()=>{
  camera.updateProjectionMatrix();
  
  renderer.setSize(innerWidth,innerHeight);
+ resizeMotionBlurTargets();
  if(graphicsMode==="auto")applyPlanarReflection(adaptiveReflections,192);
  else{
   const preset=graphicsPresets[graphicsMode];
