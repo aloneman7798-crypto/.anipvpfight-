@@ -420,10 +420,7 @@ const motionBlurSceneTarget=new THREE.WebGLRenderTarget(2,2,{
 const motionBlurHistoryTargets=[0,1].map(()=>new THREE.WebGLRenderTarget(2,2,{
  minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:false
 }));
-const colorGradeSceneTarget=new THREE.WebGLRenderTarget(2,2,{
- minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,depthBuffer:true
-});
-for(const target of [motionBlurSceneTarget,...motionBlurHistoryTargets,colorGradeSceneTarget]){
+for(const target of [motionBlurSceneTarget,...motionBlurHistoryTargets]){
  target.texture.generateMipmaps=false;
  target.texture.colorSpace=THREE.NoColorSpace;
 }
@@ -463,53 +460,17 @@ const motionBlurBlendMaterial=new THREE.ShaderMaterial({
  depthTest:false,depthWrite:false,transparent:false,toneMapped:false
 });
 const motionBlurDisplayMaterial=new THREE.ShaderMaterial({
- uniforms:{
-  tInput:{value:motionBlurHistoryTargets[0].texture},
-  uGradeMode:{value:0},
-  uGradeIntensity:{value:.72}
- },
+ uniforms:{tInput:{value:motionBlurHistoryTargets[0].texture}},
  vertexShader:[
   "varying vec2 vUv;",
   "void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}"
  ].join("\n"),
  fragmentShader:[
   "uniform sampler2D tInput;",
-  "uniform float uGradeMode;",
-  "uniform float uGradeIntensity;",
   "varying vec2 vUv;",
   "#include <colorspace_pars_fragment>",
   "void main(){",
-  " vec3 sourceColor=texture2D(tInput,vUv).rgb;",
-  " float luminance=dot(sourceColor,vec3(0.2126,0.7152,0.0722));",
-  " vec3 gradedColor=sourceColor;",
-  " if(uGradeMode<0.5){",
-  "  gradedColor=(sourceColor-vec3(0.18))*1.075+vec3(0.18);",
-  "  gradedColor=mix(vec3(luminance),gradedColor,1.08);",
-  "  float shadowMask=1.0-smoothstep(0.08,0.62,luminance);",
-  "  float highlightMask=smoothstep(0.48,0.94,luminance);",
-  "  gradedColor+=vec3(-0.006,0.005,0.018)*shadowMask;",
-  "  gradedColor+=vec3(0.018,0.008,-0.006)*highlightMask;",
-  " }else if(uGradeMode<1.5){",
-  "  gradedColor=(sourceColor-vec3(0.18))*1.025+vec3(0.18);",
-  "  gradedColor=mix(vec3(luminance),gradedColor,1.035);",
-  " }else if(uGradeMode<2.5){",
-  "  gradedColor=(sourceColor-vec3(0.18))*1.09+vec3(0.18);",
-  "  gradedColor=mix(vec3(luminance),gradedColor,1.13);",
-  "  float shadowMask=1.0-smoothstep(0.12,0.72,luminance);",
-  "  float highlightMask=smoothstep(0.34,0.86,luminance);",
-  "  gradedColor+=vec3(-0.014,0.018,0.034)*shadowMask;",
-  "  gradedColor+=vec3(0.042,0.016,-0.014)*highlightMask;",
-  " }else if(uGradeMode<3.5){",
-  "  float shadowMask=1.0-smoothstep(0.08,0.78,luminance);",
-  "  gradedColor+=vec3(-0.012,0.012,0.042)*shadowMask;",
-  "  gradedColor=mix(vec3(luminance),gradedColor,1.055);",
-  " }else{",
-  "  gradedColor=vec3(luminance);",
-  "  gradedColor=(gradedColor-vec3(0.16))*1.22+vec3(0.16);",
-  "  gradedColor+=vec3(-0.004,0.003,0.014)*(1.0-smoothstep(0.08,0.72,luminance));",
-  " }",
-  " vec3 finalColor=mix(sourceColor,max(gradedColor,vec3(0.0)),clamp(uGradeIntensity,0.0,1.0));",
-  " gl_FragColor=vec4(finalColor,1.0);",
+  " gl_FragColor=texture2D(tInput,vUv);",
   " #include <colorspace_fragment>",
   "}"
  ].join("\n"),
@@ -534,11 +495,6 @@ function resizeMotionBlurTargets(){
  for(const target of [motionBlurSceneTarget,...motionBlurHistoryTargets]){
   if(target.width!==width||target.height!==height)target.setSize(width,height);
  }
- const fullWidth=Math.max(2,Math.floor(motionBlurSize.x));
- const fullHeight=Math.max(2,Math.floor(motionBlurSize.y));
- if(colorGradeSceneTarget.width!==fullWidth||colorGradeSceneTarget.height!==fullHeight){
-  colorGradeSceneTarget.setSize(fullWidth,fullHeight);
- }
  motionBlurHistoryValid=false;
 }
 function setMotionBlurQuality(scale,strength){
@@ -552,14 +508,23 @@ let colorGradeIntensity=.72;
 function setColorGrade(mode,intensity){
  if(Object.prototype.hasOwnProperty.call(colorGradeModes,mode))colorGradeMode=mode;
  if(Number.isFinite(intensity))colorGradeIntensity=THREE.MathUtils.clamp(intensity,0,1);
- motionBlurDisplayMaterial.uniforms.uGradeMode.value=colorGradeModes[colorGradeMode];
- motionBlurDisplayMaterial.uniforms.uGradeIntensity.value=colorGradeIntensity;
-}
-function displayColorGradedTexture(texture){
- renderer.setRenderTarget(null);
- motionBlurDisplayMaterial.uniforms.tInput.value=texture;
- motionBlurQuad.material=motionBlurDisplayMaterial;
- renderer.render(motionBlurPostScene,motionBlurPostCamera);
+ const gradeProfiles={
+  cinematic:{contrast:1.075,saturation:1.08,sepia:.025,hue:-3,grayscale:0},
+  natural:{contrast:1.015,saturation:1.025,sepia:0,hue:0,grayscale:0},
+  "teal-orange":{contrast:1.09,saturation:1.17,sepia:.055,hue:-7,grayscale:0},
+  cool:{contrast:1.035,saturation:1.06,sepia:0,hue:8,grayscale:0},
+  noir:{contrast:1.2,saturation:0,sepia:.02,hue:0,grayscale:1}
+ };
+ const p=gradeProfiles[colorGradeMode];
+ const k=colorGradeIntensity;
+ const lerp=(a,b)=>a+(b-a)*k;
+ renderer.domElement.style.filter=[
+  "contrast("+lerp(1,p.contrast).toFixed(3)+")",
+  "saturate("+lerp(1,p.saturation).toFixed(3)+")",
+  "sepia("+lerp(0,p.sepia).toFixed(3)+")",
+  "hue-rotate("+lerp(0,p.hue).toFixed(2)+"deg)",
+  "grayscale("+lerp(0,p.grayscale).toFixed(3)+")"
+ ].join(" ");
 }
 function renderMotionBlurFrame(dt){
  const cameraAngularSpeed=motionBlurCameraReady&&dt>0
@@ -576,9 +541,8 @@ function renderMotionBlurFrame(dt){
  const blend=motionBlurQualityStrength*motionBlurFactor;
  if(!motionBlurEnabled||blend<.003||!running){
   motionBlurHistoryValid=false;
-  renderer.setRenderTarget(colorGradeSceneTarget);
+  renderer.setRenderTarget(null);
   renderer.render(scene,camera);
-  displayColorGradedTexture(colorGradeSceneTarget.texture);
   return;
  }
  const screenX=movementVelocity.x*Math.cos(cameraOrbitYaw)-movementVelocity.z*Math.sin(cameraOrbitYaw);
@@ -600,7 +564,10 @@ function renderMotionBlurFrame(dt){
  renderer.setRenderTarget(motionBlurHistoryTargets[writeIndex]);
  motionBlurQuad.material=motionBlurBlendMaterial;
  renderer.render(motionBlurPostScene,motionBlurPostCamera);
- displayColorGradedTexture(motionBlurHistoryTargets[writeIndex].texture);
+ renderer.setRenderTarget(null);
+ motionBlurDisplayMaterial.uniforms.tInput.value=motionBlurHistoryTargets[writeIndex].texture;
+ motionBlurQuad.material=motionBlurDisplayMaterial;
+ renderer.render(motionBlurPostScene,motionBlurPostCamera);
  motionBlurHistoryRead=writeIndex;
  motionBlurHistoryValid=true;
 }
