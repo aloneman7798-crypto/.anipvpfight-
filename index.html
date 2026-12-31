@@ -347,6 +347,7 @@ import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/
 import { mergeGeometries } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js";
 import { Sky } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Sky.js";
 import { Reflector } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Reflector.js";
+import physicalLightingChunk from "https://cdn.jsdelivr.net/npm/three@0.160.0/src/renderers/shaders/ShaderChunk/lights_physical_pars_fragment.glsl.js";
 
 // Bind START immediately, before the rest of the scene is initialized.
 const startMenu=document.getElementById("menu");
@@ -592,7 +593,7 @@ function enableSubsurfaceScattering(material,strength=.22,tint=0xffc19b){
  const originalCompile=material.onBeforeCompile;
  material.onBeforeCompile=function(shader,rendererRef){
   if(originalCompile)originalCompile.call(this,shader,rendererRef);
-  const physicalChunk=THREE.ShaderChunk&&THREE.ShaderChunk.lights_physical_pars_fragment;
+  const physicalChunk=physicalLightingChunk;
   if(!physicalChunk){console.warn("Subsurface shader chunk unavailable for",material.name);return;}
   const diffuseLine="reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );";
   if(!physicalChunk.includes(diffuseLine)){console.warn("Subsurface shader injection point missing for",material.name);return;}
