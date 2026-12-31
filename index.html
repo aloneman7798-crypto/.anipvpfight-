@@ -1704,8 +1704,9 @@ function updateAmbientOcclusion(){
    ambientOcclusionDummy.scale.set(0,0,0);
   }else{
    const position=entry.type==="tree"?object.group.position:object.mesh.position;
+   const radius=object.aoRadius||entry.radius;
    ambientOcclusionDummy.position.set(position.x,.026,position.z);
-   ambientOcclusionDummy.scale.set(entry.radius*2.35,entry.radius*2.35,1);
+   ambientOcclusionDummy.scale.set(radius*2.35,radius*2.35,1);
   }
   ambientOcclusionDummy.updateMatrix();
   ambientOcclusionMesh.setMatrixAt(i,ambientOcclusionDummy.matrix);
