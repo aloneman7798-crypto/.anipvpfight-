@@ -468,6 +468,106 @@ scene.add(ground);
 const grid=new THREE.GridHelper(200,80,0x493052,0x29212e);
 grid.position.y=.015;
 scene.add(grid);
+// The technical grid is hidden in the normal world; it remains available to the domain transition.
+grid.visible=false;
+
+/* NATURAL WORLD: procedural sky, sun, soft clouds and lightweight grass. */
+const naturalSky=new THREE.Mesh(
+ new THREE.SphereGeometry(190,48,32),
+ new THREE.ShaderMaterial({
+  side:THREE.BackSide,
+  depthWrite:false,
+  uniforms:{topColor:{value:new THREE.Color(0x397ec2)},horizonColor:{value:new THREE.Color(0xb9d8e8)},bottomColor:{value:new THREE.Color(0xe4d9bd)}},
+  vertexShader:`varying vec3 vWorldDirection;
+   void main(){vec4 worldPosition=modelMatrix*vec4(position,1.0);vWorldDirection=normalize(worldPosition.xyz-cameraPosition);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`varying vec3 vWorldDirection;
+   uniform vec3 topColor;uniform vec3 horizonColor;uniform vec3 bottomColor;
+   void main(){float h=normalize(vWorldDirection).y;float upper=smoothstep(-.08,.62,h);float lower=smoothstep(-.38,.05,h);vec3 c=mix(bottomColor,horizonColor,lower);c=mix(c,topColor,upper);gl_FragColor=vec4(c,1.0);}`
+ })
+);
+scene.add(naturalSky);
+
+// Sun disc and a soft radial halo, both kept lightweight and independent of post-processing.
+const sunDisc=new THREE.Mesh(
+ new THREE.SphereGeometry(3.1,24,16),
+ new THREE.MeshBasicMaterial({color:0xfff1c7,toneMapped:false})
+);
+sunDisc.position.set(-72,58,-105);
+scene.add(sunDisc);
+const haloCanvas=document.createElement("canvas");
+haloCanvas.width=haloCanvas.height=128;
+const haloCtx=haloCanvas.getContext("2d");
+const haloGradient=haloCtx.createRadialGradient(64,64,5,64,64,63);
+haloGradient.addColorStop(0,"rgba(255,244,205,0.72)");
+haloGradient.addColorStop(.22,"rgba(255,225,164,0.28)");
+haloGradient.addColorStop(1,"rgba(255,220,160,0)");
+haloCtx.fillStyle=haloGradient;haloCtx.fillRect(0,0,128,128);
+const sunHaloTexture=new THREE.CanvasTexture(haloCanvas);
+const sunHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:sunHaloTexture,color:0xffe6b2,transparent:true,opacity:.78,depthWrite:false,blending:THREE.AdditiveBlending}));
+sunHalo.position.copy(sunDisc.position);
+sunHalo.scale.set(23,23,1);
+scene.add(sunHalo);
+
+// Soft, stylized cloud clusters: low-poly puffs with no cast shadows.
+const cloudMaterial=new THREE.MeshLambertMaterial({color:0xf1f5f2,transparent:true,opacity:.82,depthWrite:false});
+const clouds=[];
+for(let i=0;i<11;i++){
+ const cloud=new THREE.Group();
+ const angle=(i/11)*Math.PI*2+Math.random()*.22;
+ const radius=58+Math.random()*48;
+ cloud.position.set(Math.cos(angle)*radius,25+Math.random()*18,Math.sin(angle)*radius);
+ const puffCount=4+Math.floor(Math.random()*3);
+ for(let j=0;j<puffCount;j++){
+  const puff=new THREE.Mesh(new THREE.IcosahedronGeometry(2.2+Math.random()*2.2,1),cloudMaterial);
+  puff.position.set((j-(puffCount-1)/2)*2.8,(Math.random()-.5)*1.7,(Math.random()-.5)*2.4);
+  puff.scale.y=.48+Math.random()*.2;
+  cloud.add(puff);
+ }
+ cloud.userData.drift=.12+Math.random()*.12;
+ clouds.push(cloud);scene.add(cloud);
+}
+
+// Instanced grass: thousands of tapered blades in a single draw call.
+const grassGeometry=new THREE.BufferGeometry();
+const grassVertices=new Float32Array([
+ -.055,0,0, .055,0,0, -.018,.48,0,
+ .055,0,0, .018,.48,0, -.018,.48,0
+]);
+grassGeometry.setAttribute("position",new THREE.BufferAttribute(grassVertices,3));
+grassGeometry.computeVertexNormals();
+const grassMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,side:THREE.DoubleSide});
+const grassCount=innerWidth<700?2600:4300;
+const grass=new THREE.InstancedMesh(grassGeometry,grassMaterial,grassCount);
+const grassDummy=new THREE.Object3D();
+const grassColor=new THREE.Color();
+for(let i=0;i<grassCount;i++){
+ const a=Math.random()*Math.PI*2;
+ const r=5+Math.sqrt(Math.random())*76;
+ const x=Math.cos(a)*r,z=Math.sin(a)*r;
+ const h=.55+Math.random()*.75;
+ grassDummy.position.set(x,.012,z);
+ grassDummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);
+ grassDummy.scale.set(.75+Math.random()*.7,h,.75+Math.random()*.7);
+ grassDummy.updateMatrix();grass.setMatrixAt(i,grassDummy.matrix);
+ const shade=.72+Math.random()*.42;
+ grassColor.setHSL(.27+Math.random()*.055,.38+Math.random()*.2,.25+Math.random()*.13);
+ grassColor.multiplyScalar(shade);
+ grass.setColorAt(i,grassColor);
+}
+grass.instanceMatrix.needsUpdate=true;
+if(grass.instanceColor)grass.instanceColor.needsUpdate=true;
+grass.frustumCulled=true;
+grass.receiveShadow=true;
+scene.add(grass);
+
+// A few bare patches keep the grass from looking like a uniform carpet.
+const groundBaseMaterial=ground.material;
+groundBaseMaterial.color.setHex(0x496b3d);
+groundBaseMaterial.roughness=1;
+scene.background=new THREE.Color(0x8db6d2);
+scene.fog.color.setHex(0xb8c9c4);
+scene.fog.near=48;scene.fog.far=155;
+
 
 /* DOMAIN EXPANSION VISUALS */
 const domainGroup=new THREE.Group();
