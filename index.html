@@ -356,12 +356,64 @@ scene.add(sun);
 const purpleLight=new THREE.PointLight(0x8c00ff,0,20);
 scene.add(purpleLight);
 
-/* GROUND */
+/* PROCEDURAL NOISE: lightweight tileable multi-octave surface texture. */
+function createProceduralNoiseTexture(size=128){
+ const values=new Float32Array(size*size);
+ const hash=(x,y)=>{
+  const n=Math.sin(x*127.1+y*311.7)*43758.5453;
+  return n-Math.floor(n);
+ };
+ const smooth=t=>t*t*(3-2*t);
+ const valueNoise=(u,v,grid)=>{
+  const x=u*grid,y=v*grid,ix=Math.floor(x),iy=Math.floor(y);
+  const fx=smooth(x-ix),fy=smooth(y-iy);
+  const a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a,b,fx),THREE.MathUtils.lerp(c,d,fx),fy);
+ };
+ let min=1,max=0;
+ for(let y=0;y<size;y++){
+  for(let x=0;x<size;x++){
+   const u=x/size,v=y/size;
+   let n=0,weight=0,amplitude=.55;
+   for(const grid of [4,8,16,32]){
+    n+=valueNoise(u,v,grid)*amplitude;
+    weight+=amplitude;
+    amplitude*=.5;
+   }
+   n/=weight;
+   values[y*size+x]=n;
+   min=Math.min(min,n);max=Math.max(max,n);
+  }
+ }
+ const data=new Uint8Array(size*size*4);
+ for(let i=0;i<values.length;i++){
+  const n=(values[i]-min)/Math.max(.0001,max-min);
+  const shade=Math.round(118+n*112);
+  const p=i*4;
+  data[p]=shade;data[p+1]=shade;data[p+2]=shade;data[p+3]=255;
+ }
+ const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+ texture.wrapS=THREE.RepeatWrapping;
+ texture.wrapT=THREE.RepeatWrapping;
+ texture.repeat.set(1,1);
+ texture.magFilter=THREE.LinearFilter;
+ texture.minFilter=THREE.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ texture.needsUpdate=true;
+ return texture;
+}
+const proceduralNoiseTexture=createProceduralNoiseTexture();
+
+ /* GROUND */
 
 const ground=new THREE.Mesh(
  new THREE.PlaneGeometry(200,200),
  new THREE.MeshStandardMaterial({
   color:0x25212b,
+  map:proceduralNoiseTexture,
+  bumpMap:proceduralNoiseTexture,
+  bumpScale:.075,
   roughness:1
  })
 );
@@ -1129,6 +1181,7 @@ function makeEnvironmentMaterial(source,kind){
   name:source.name||"EnvironmentMaterial",
   color,
   map:source.map||null,
+  roughnessMap:proceduralNoiseTexture,
   roughness:.94,
   metalness:0,
   side:source.side,
