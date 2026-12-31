@@ -505,6 +505,32 @@ function createProceduralNormalTexture(heightTexture,strength=7){
  normal.needsUpdate=true;
  return normal;
 }
+/* Generate material-specific roughness maps from the same seamless noise field.
+   Roughness maps use the green channel (RGB is kept equal for broad compatibility). */
+function createProceduralRoughnessTexture(sourceTexture,base=.88,contrast=.12,repeatX=1,repeatY=1){
+ const size=sourceTexture.image.width;
+ const source=sourceTexture.image.data;
+ const data=new Uint8Array(size*size*4);
+ for(let i=0;i<size*size;i++){
+  // The source noise spans roughly 116..232; remap it to a centered detail signal.
+  const detail=THREE.MathUtils.clamp((source[i*4]-174)/58,-1,1);
+  const value=THREE.MathUtils.clamp(base+detail*contrast,.18,1);
+  const channel=Math.round(value*255);
+  const p=i*4;
+  data[p]=channel;data[p+1]=channel;data[p+2]=channel;data[p+3]=255;
+ }
+ const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+ texture.wrapS=THREE.RepeatWrapping;
+ texture.wrapT=THREE.RepeatWrapping;
+ texture.repeat.set(repeatX,repeatY);
+ texture.magFilter=THREE.LinearFilter;
+ texture.minFilter=THREE.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ texture.needsUpdate=true;
+ return texture;
+}
+
 const proceduralNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,4.8);
 const groundNoiseTexture=proceduralNoiseTexture.clone();
 groundNoiseTexture.repeat.set(28,28);
@@ -512,22 +538,24 @@ groundNoiseTexture.needsUpdate=true;
 const groundNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,9.5);
 groundNormalTexture.repeat.set(28,28);
 groundNormalTexture.needsUpdate=true;
-const groundRoughnessTexture=groundNoiseTexture.clone();
-groundRoughnessTexture.repeat.set(20,20);
-groundRoughnessTexture.needsUpdate=true;
+const groundRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.91,.075,20,20);
 const barkNoiseTexture=proceduralNoiseTexture.clone();
 barkNoiseTexture.repeat.set(2.5,4.5);
 barkNoiseTexture.needsUpdate=true;
 const barkNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,7.2);
 barkNormalTexture.repeat.set(2.5,4.5);
 barkNormalTexture.needsUpdate=true;
+const barkRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.89,.105,2.5,4.5);
 const rockNoiseTexture=proceduralNoiseTexture.clone();
 rockNoiseTexture.repeat.set(2.2,2.2);
 rockNoiseTexture.needsUpdate=true;
 const rockNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,8.2);
 rockNormalTexture.repeat.set(2.2,2.2);
 rockNormalTexture.needsUpdate=true;
+const rockRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.83,.15,2.2,2.2);
 const leafNormalTexture=createProceduralNormalTexture(proceduralNoiseTexture,1.8);
+const leafRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.92,.07,3.2,3.2);
+const grassRoughnessTexture=createProceduralRoughnessTexture(proceduralNoiseTexture,.965,.035,28,28);
 
 /* GROUND */
 
@@ -689,7 +717,7 @@ function createGrassTuftGeometry(){
  return g;
 }
 const grassGeometry=createGrassTuftGeometry();
-const grassMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,side:THREE.DoubleSide});
+const grassMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.985,roughnessMap:grassRoughnessTexture,side:THREE.DoubleSide});
 const grassCount=innerWidth<700?9800:14500;
 const grass=new THREE.InstancedMesh(grassGeometry,grassMaterial,grassCount);
 const grassDummy=new THREE.Object3D();
@@ -1092,8 +1120,8 @@ domainPanoramaVideo.addEventListener("error",()=>{
 
 /* MATERIALS */
 
-const woodMat=new THREE.MeshStandardMaterial({color:0x765033,roughness:.96,bumpMap:barkNoiseTexture,bumpScale:.014,normalMap:barkNormalTexture,normalScale:new THREE.Vector2(.24,.24),roughnessMap:barkNoiseTexture});
-const leafMat=new THREE.MeshStandardMaterial({color:0x4d8b45,roughness:.98,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.055,.055),roughnessMap:proceduralNoiseTexture});
+const woodMat=new THREE.MeshStandardMaterial({color:0x765033,roughness:.96,bumpMap:barkNoiseTexture,bumpScale:.014,normalMap:barkNormalTexture,normalScale:new THREE.Vector2(.24,.24),roughnessMap:barkRoughnessTexture});
+const leafMat=new THREE.MeshStandardMaterial({color:0x4d8b45,roughness:.97,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.055,.055),roughnessMap:leafRoughnessTexture});
 
 /* PLAYER */
 
@@ -1482,14 +1510,14 @@ function createTree(x,z){
  const canopyGeometry=mergeGeometries(canopyParts,false);
  canopyParts.forEach(part=>part.dispose());
  canopyGeometry.computeVertexNormals();
- const canopyMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96,roughnessMap:proceduralNoiseTexture,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.075,.075)});
+ const canopyMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.97,roughnessMap:leafRoughnessTexture,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.075,.075)});
  const canopy=new THREE.Mesh(canopyGeometry,canopyMaterial);
  canopy.castShadow=true;canopy.receiveShadow=true;
  canopyGroup.add(canopy);
 
  // Fine leaf clusters soften the canopy outline without creating thousands of draw calls.
  const leafGeometry=new THREE.SphereGeometry(.105,7,5);
- const leafMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.045,.045),roughnessMap:proceduralNoiseTexture});
+ const leafMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,normalMap:leafNormalTexture,normalScale:new THREE.Vector2(.045,.045),roughnessMap:leafRoughnessTexture});
  const leafCount=96;
  const leafDetails=new THREE.InstancedMesh(leafGeometry,leafMaterial,leafCount);
  const leafDummy=new THREE.Object3D(),leafTint=new THREE.Color();
@@ -1524,7 +1552,7 @@ function createRock(x,z){
  const rockRadius=.5+Math.random()*.5;
  const rock=new THREE.Mesh(
   new THREE.DodecahedronGeometry(rockRadius,1),
-  new THREE.MeshStandardMaterial({color:0x77736a,roughness:1,bumpMap:rockNoiseTexture,bumpScale:.012,roughnessMap:rockNoiseTexture,normalMap:rockNormalTexture,normalScale:new THREE.Vector2(.26,.26)})
+  new THREE.MeshStandardMaterial({color:0x77736a,roughness:.94,bumpMap:rockNoiseTexture,bumpScale:.012,roughnessMap:rockRoughnessTexture,normalMap:rockNormalTexture,normalScale:new THREE.Vector2(.26,.26)})
  );
  rock.position.set(x,.35,z);
  rock.castShadow=true;
@@ -1558,12 +1586,13 @@ function makeEnvironmentMaterial(source,kind){
  const material=source.clone();
  material.name=source.name||"EnvironmentMaterial";
  const materialName=(source.name||"").toLowerCase();
- if(!material.normalMap)material.normalMap=kind==="rock"?rockNormalTexture:barkNormalTexture;
- if(!material.roughnessMap)material.roughnessMap=kind==="rock"?rockNoiseTexture:proceduralNoiseTexture;
+ const isLeafMaterial=kind==="tree"&&/(leaf|leaves|foliage)/.test(materialName);
+ if(!material.normalMap)material.normalMap=kind==="rock"?rockNormalTexture:(isLeafMaterial?leafNormalTexture:barkNormalTexture);
+ material.roughnessMap=kind==="rock"?rockRoughnessTexture:(isLeafMaterial?leafRoughnessTexture:barkRoughnessTexture);
  if(!material.bumpMap)material.bumpMap=kind==="rock"?rockNoiseTexture:barkNoiseTexture;
  if(!Number.isFinite(material.bumpScale)||material.bumpScale===0)material.bumpScale=kind==="rock"?.012:.009;
- material.normalScale=kind==="rock"?new THREE.Vector2(.24,.24):new THREE.Vector2(.18,.18);
- material.roughness=Math.max(.82,Number.isFinite(source.roughness)?source.roughness:.9);
+ material.normalScale=kind==="rock"?new THREE.Vector2(.24,.24):(isLeafMaterial?new THREE.Vector2(.075,.075):new THREE.Vector2(.18,.18));
+ material.roughness=kind==="rock"?.91:(isLeafMaterial?.97:.95);
  material.metalness=0;
  material.flatShading=false;
  if(!source.map&&!source.vertexColors){
